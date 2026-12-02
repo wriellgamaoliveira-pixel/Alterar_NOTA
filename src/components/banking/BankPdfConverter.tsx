@@ -7,6 +7,7 @@ import { isValidCnpj, sanitizeCnpj } from '@/services/companyData';
 import { normalizeBankText } from '@/services/banking/statement-values';
 import { readReview, saveReview } from '@/services/banking/db-manager';
 import { saveOfx, savePortableReview } from '@/services/banking/local-files';
+import { transactionIssues } from '@/services/banking/ofx-writer';
 import type { AiProgress, BankAccount, BankReview, BankTransaction, StatementCheck } from '@/services/banking/types';
 import TransactionReview from './TransactionReview';
 import StatementSummary from './StatementSummary';
@@ -83,6 +84,16 @@ export default function BankPdfConverter({companies=[]}:Props) {
     if(next.length!==rows.length||next.some(row=>{const before=previous.get(row.id);return !before||before.amount!==row.amount||before.direction!==row.direction||before.date!==row.date;})) setCheck(undefined);
     setRows(next);
   }
+  function confirmAll() {
+    const invalid = rows.filter(row=>transactionIssues(row).length>0).length;
+    const valid = rows.length-invalid;
+    if (!valid) { setMessage('Nenhum lançamento com campos válidos para marcar. Corrija os campos destacados.'); return; }
+    if (!window.confirm(`Marcar ${valid} lançamento(s) como conferido(s)?\n\nA ação inclui todas as páginas e as linhas ocultas pelo filtro. Ao confirmar, você declara que conferiu datas, históricos, valores e crédito/débito com o PDF. A marcação não corrige valores nem resolve divergências de saldo.${invalid?`\n\n${invalid} linha(s) com campos inválidos permanecerão pendentes e destacadas.`:''}`)) {
+      setMessage('Marcação em lote cancelada. Nenhuma conferência foi alterada.'); return;
+    }
+    setRows(current=>current.map(row=>({...row,confirmed:transactionIssues(row).length===0})));
+    setMessage(`${valid} lançamento(s) marcado(s) como conferido(s), considerando todas as páginas.${invalid?` ${invalid} linha(s) com campos inválidos continuam pendentes. Corrija os campos destacados.`:' Agora você pode salvar o OFX, após conferir os dados da conta e o saldo.'}`);
+  }
   async function exportOfx() {
     if(!account.holderName?.trim()) throw new Error('Informe a empresa/titular deste extrato ou selecione o cadastro da empresa.');
     if(account.holderTaxId&&!isValidCnpj(account.holderTaxId)) throw new Error('Confira o CNPJ informado. Ele é opcional quando não consta no extrato.');
@@ -118,6 +129,7 @@ export default function BankPdfConverter({companies=[]}:Props) {
     {bankSource&&<p className="text-xs text-sky-300">{bankSource}</p>}
     <TransactionReview rows={rows} onRows={updateRows} account={account} statementLoaded={!!fileName} companies={companies} onAccount={value=>{if(value.closingBalance!==account.closingBalance)setCheck(undefined);setAccount(value);}} disabled={busy} />
     <div className="flex flex-wrap gap-2">
+      {rows.length>0&&<button disabled={busy||rows.every(row=>row.confirmed)} className="bk-button-secondary disabled:opacity-40" onClick={confirmAll}>Marcar todas como conferidas</button>}
       <button disabled={busy || !rows.length} className="bk-button disabled:opacity-40" onClick={() => void run(exportOfx)}><Download size={17} />Salvar OFX conferido</button>
       <button disabled={busy || !ready || !rows.length} className="bk-button-secondary disabled:opacity-40" onClick={() => void run(async () => { await saveReview(review()); return 'Rascunho salvo no IndexedDB local, sem guardar o PDF bruto.'; })}><Save size={17} />Salvar rascunho local</button>
       <button disabled={busy || !ready} className="bk-button-secondary disabled:opacity-40" onClick={() => void run(restore)}>Carregar rascunho local</button>

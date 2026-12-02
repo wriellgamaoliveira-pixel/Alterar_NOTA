@@ -2,14 +2,23 @@ import type { BankAccount, BankTransaction } from './types';
 import { amountToCents, validBankDate } from './statement-parser.ts';
 
 const xml = (value: string) => Array.from(value).filter((char) => char.charCodeAt(0) >= 32 || [9, 10, 13].includes(char.charCodeAt(0))).join('').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]!);
+export function transactionIssues(row: BankTransaction) {
+  const issues: ('date' | 'description' | 'amount' | 'direction')[] = [];
+  if (!validBankDate(row.date)) issues.push('date');
+  if (!row.description.trim()) issues.push('description');
+  if (amountToCents(row.amount) === null) issues.push('amount');
+  if (!['credit', 'debit'].includes(row.direction)) issues.push('direction');
+  return issues;
+}
 export function validateOfx(account: BankAccount, rows: BankTransaction[]) {
   if (!/^\d{3}$/.test(account.bankId) || !account.accountId.trim() || !['CHECKING', 'SAVINGS'].includes(account.type)) throw new Error('Informe o banco (3 dígitos), a conta e o tipo de conta.');
   if (!rows.length) throw new Error('Nenhuma movimentação para exportar.');
   if (amountToCents(account.closingBalance.replace(/^-/, ''), true) === null || !validBankDate(account.balanceDate)) throw new Error('Informe o saldo final real do extrato e sua data (use sinal negativo se necessário).');
   for (const [index, row] of rows.entries()) {
-    if (!row.confirmed || !validBankDate(row.date) || !row.description.trim() || amountToCents(row.amount) === null || !['credit', 'debit'].includes(row.direction)) {
-      throw new Error(`Revise e confirme data, histórico, valor e crédito/débito na linha ${index + 1}.`);
-    }
+    const issues = transactionIssues(row);
+    const labels = { date: 'data', description: 'histórico', amount: 'valor', direction: 'crédito/débito' };
+    if (issues.length) throw new Error(`Corrija ${issues.map(issue=>labels[issue]).join(', ')} na linha ${index + 1}.`);
+    if (!row.confirmed) throw new Error(`Revise a linha ${index + 1}: ela ainda não foi marcada como conferida. Marque a coluna Conferida ou use “Marcar todas como conferidas”.`);
     if (row.date > account.balanceDate) throw new Error('A data do saldo final não pode ser anterior às movimentações.');
   }
 }

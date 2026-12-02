@@ -7,8 +7,9 @@ const require = createRequire(process.env.TEST_BROWSER_PACKAGES + '/package.json
 const { chromium } = require('playwright');
 const browser = await chromium.launch({ headless: true, executablePath: process.env.TEST_BROWSER_EXECUTABLE });
 
-function syntheticPdf() {
-  const content = 'BT /F1 14 Tf 50 750 Td (02/12/2026 TESTE 123,45 C) Tj ET';
+function syntheticPdf(count=1) {
+  const content = count===1?'BT /F1 14 Tf 50 750 Td (02/12/2026 TESTE 123,45 C) Tj ET':
+    'BT /F1 10 Tf 50 780 Td 13 TL '+Array.from({length:count},(_,index)=>`(02/12/2026 TESTE 10,00${index<count-1?' C':''}) Tj T*`).join(' ')+' ET';
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
@@ -49,19 +50,19 @@ try {
   await page.getByText('✅ Sistema configurado e pronto para uso!', { exact: true }).waitFor();
   await page.getByLabel('Ano de referência do extrato').fill('2026');
   await page.locator('input[type=file]').setInputFiles({ name: 'extrato-ficticio.pdf', mimeType: 'application/pdf', buffer: syntheticPdf() });
-  await page.getByLabel('Histórico linha 1').waitFor();
-  assert.equal(await page.getByLabel('Data linha 1').inputValue(), '2026-12-02');
-  assert.equal(await page.getByLabel('Valor linha 1').inputValue(), '123,45');
-  assert.equal(await page.getByLabel('Conferir linha 1').isChecked(), false);
+  await page.getByLabel('Histórico linha 1', {exact:true}).waitFor();
+  assert.equal(await page.getByLabel('Data linha 1', {exact:true}).inputValue(), '2026-12-02');
+  assert.equal(await page.getByLabel('Valor linha 1', {exact:true}).inputValue(), '123,45');
+  assert.equal(await page.getByLabel('Conferir linha 1', {exact:true}).isChecked(), false);
   await page.getByLabel('Banco (3 dígitos)').fill('001'); await page.getByLabel('Conta', { exact: true }).fill('TESTE-1');
   await page.getByLabel('Empresa cadastrada').selectOption('company-test');
   assert.equal(await page.getByLabel('Empresa / titular do extrato').inputValue(),'Empresa fictícia de teste');
   assert.equal(await page.getByLabel('CNPJ do titular (opcional)').inputValue(),'11222333000181');
   await page.getByLabel('Saldo final real (R$)').fill('200,00'); await page.getByLabel('Data do saldo final').fill('2026-12-02');
   await page.getByRole('button', { name:'Salvar OFX conferido' }).click();
-  await page.getByText(/Revise e confirme data/).waitFor();
+  await page.getByText(/ainda não foi marcada como conferida/).waitFor();
   assert.equal(await page.evaluate(() => window.savedOfx), undefined);
-  await page.getByLabel('Conferir linha 1').check();
+  await page.getByLabel('Conferir linha 1', {exact:true}).check();
   await page.getByRole('button', { name:'Salvar OFX conferido' }).click();
   await page.getByText('OFX salvo no local escolhido.', { exact: true }).waitFor();
   const ofx = await page.evaluate(() => window.savedOfx);
@@ -71,8 +72,44 @@ try {
   await page.getByText(/Rascunho salvo no IndexedDB/).waitFor();
   await page.reload(); await page.getByText('✅ Sistema configurado e pronto para uso!', { exact: true }).waitFor();
   await page.getByRole('button', { name:'Carregar rascunho local' }).click();
-  await page.getByLabel('Histórico linha 1').waitFor(); assert.equal(await page.getByLabel('Conferir linha 1').isChecked(), false);
-  await page.getByLabel('Conferir linha 1').check();
+  await page.getByLabel('Histórico linha 1', {exact:true}).waitFor(); assert.equal(await page.getByLabel('Conferir linha 1', {exact:true}).isChecked(), false);
+  await page.getByLabel('Conferir linha 1', {exact:true}).check();
+  await page.locator('input[type=file]').setInputFiles({name:'conferencia-em-lote.pdf',mimeType:'application/pdf',buffer:syntheticPdf(52)});
+  await page.getByText('Arquivo: conferencia-em-lote.pdf',{exact:true}).waitFor();
+  await page.getByLabel('Banco (3 dígitos)').fill('001');await page.getByLabel('Conta',{exact:true}).fill('TESTE-LOTE');
+  await page.getByLabel('Empresa cadastrada').selectOption('company-test');
+  await page.getByLabel('Saldo final real (R$)').fill('200,00');await page.getByLabel('Data do saldo final').fill('2026-12-02');
+  assert.equal(await page.locator('tbody tr').count(),50);
+  const markAll=page.getByRole('button',{name:'Marcar todas como conferidas',exact:true});
+  await page.evaluate(()=>{window.confirm=message=>{window.lastConfirmation=message;return false;};});
+  await markAll.click();
+  await page.getByText('Marcação em lote cancelada. Nenhuma conferência foi alterada.',{exact:true}).waitFor();
+  assert.equal(await page.getByLabel('Conferir linha 1', {exact:true}).isChecked(),false);
+  assert.equal(await page.evaluate(()=>window.lastConfirmation.includes('todas as páginas')),true);
+  await page.evaluate(()=>{window.confirm=()=>true;});
+  await page.getByLabel('Conferir linha 1', {exact:true}).check();
+  await page.getByLabel('Mostrar somente pendentes').check();
+  await markAll.click();
+  await page.getByText(/51 lançamento\(s\) marcado\(s\)/).waitFor();
+  assert.equal(await page.getByLabel('Conferir linha 52', {exact:true}).isChecked(),false);
+  assert.equal(await page.getByLabel('Tipo linha 52', {exact:true}).getAttribute('aria-invalid'),'true');
+  await page.getByRole('button',{name:'Salvar OFX conferido'}).click();
+  await page.getByText('Corrija crédito/débito na linha 52.',{exact:true}).waitFor();
+  await page.getByLabel('Tipo linha 52', {exact:true}).selectOption('debit');
+  await markAll.click();
+  await page.getByText('Nenhuma linha pendente.',{exact:true}).waitFor();
+  await page.getByLabel('Mostrar somente pendentes').uncheck();
+  assert.equal(await page.getByLabel('Data linha 1', {exact:true}).inputValue(),'2026-12-02');
+  assert.equal(await page.getByLabel('Valor linha 1', {exact:true}).inputValue(),'10,00');
+  assert.equal(await page.getByLabel('Tipo linha 1', {exact:true}).inputValue(),'credit');
+  await page.evaluate(()=>{window.savedOfx=undefined;});
+  await page.getByRole('button',{name:'Salvar OFX conferido'}).click();
+  await page.waitForFunction(()=>typeof window.savedOfx==='string');
+  assert.equal(await page.evaluate(()=>new DOMParser().parseFromString(window.savedOfx,'application/xml').querySelectorAll('STMTTRN').length),52);
+  await page.getByLabel('Valor linha 1', {exact:true}).fill('11,00');
+  assert.equal(await page.getByLabel('Conferir linha 1', {exact:true}).isChecked(),false);
+  await markAll.click();
+  console.log('OK: marcar todas abrange páginas e filtros, avisa, respeita cancelamento, mantém inválidas pendentes, preserva valores e exige nova conferência após edição.');
   if(process.env.TEST_BANK_PDF_DIRECTORY) {
     const files=readdirSync(process.env.TEST_BANK_PDF_DIRECTORY).filter(name=>/\.pdf$/i.test(name)).sort();
     for(const [index,name] of files.entries()) {

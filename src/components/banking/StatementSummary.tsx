@@ -13,6 +13,6 @@ export default function StatementSummary({rows,check,layout,disabled,onConfirm}:
     <p>Créditos: {format(credits)} · Débitos: {format(debits)} · Resultado: {format(credits-debits)}</p>
     <p className={check?.status==='mismatch'?'text-orange-200':'text-slate-300'}>{check?.message||'Prévia alterada. A conciliação da leitura original não valida as alterações; confira as linhas editadas.'}</p>
     {!!eligible&&check&&check.status!=='mismatch'&&<button disabled={disabled} type="button" className="bk-button-secondary" onClick={onConfirm}>Confirmar {eligible} lançamento(s) com identificação segura</button>}
-    <p className="text-xs text-slate-400">Linhas digitais com sinal/coluna inequívoca e saldos conciliados são conferidas automaticamente. OCR, conflitos e edições continuam sujeitos à revisão. A confirmação em lote acima aceita a identificação exibida; não muda valores nem sinais.</p>
+    <p className="text-xs text-slate-400">Linhas digitais com sinal/coluna inequívoca e saldos conciliados são conferidas automaticamente. OCR, conflitos e edições continuam sujeitos à revisão. Para registrar sua conferência de todo o lote, use “Marcar todas como conferidas” ao lado de salvar e confirme o aviso. Campos inválidos continuam pendentes.</p>
   </div>;
 }
