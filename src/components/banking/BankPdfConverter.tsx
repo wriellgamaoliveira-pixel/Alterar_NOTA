@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { FileInput, Download, FolderOpen, Save } from 'lucide-react';
 import { LocalOcr } from '@/services/banking/ia-setup';
-import { readStatementPdf } from '@/services/banking/pdf-reader';
-import { parseStatement } from '@/services/banking/statement-parser';
+import { readStatementPdfDocument } from '@/services/banking/pdf-reader';
+import { analyzeStatement } from '@/services/banking/statement-analysis';
+import { isValidCnpj, sanitizeCnpj } from '@/services/companyData';
+import { normalizeBankText } from '@/services/banking/statement-values';
 import { readReview, saveReview } from '@/services/banking/db-manager';
 import { saveOfx, savePortableReview } from '@/services/banking/local-files';
-import type { AiProgress, BankAccount, BankReview, BankTransaction } from '@/services/banking/types';
+import type { AiProgress, BankAccount, BankReview, BankTransaction, StatementCheck } from '@/services/banking/types';
 import TransactionReview from './TransactionReview';
+import StatementSummary from './StatementSummary';
 
 const emptyAccount: BankAccount = { bankId: '', branchId: '', accountId: '', type: 'CHECKING', closingBalance: '', balanceDate: '' };
-export default function BankPdfConverter() {
+interface Props { companies?: {id:string;cnpj:string;nome:string;razaoSocial?:string}[] }
+export default function BankPdfConverter({companies=[]}:Props) {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [setupError, setSetupError] = useState(false);
@@ -20,6 +24,9 @@ export default function BankPdfConverter() {
   const [text, setText] = useState('');
   const [rows, setRows] = useState<BankTransaction[]>([]);
   const [ignored, setIgnored] = useState<string[]>([]);
+  const [check,setCheck]=useState<StatementCheck>();
+  const [layout,setLayout]=useState('Prévia de movimentações');
+  const [bankSource,setBankSource]=useState('');
   const [account, setAccount] = useState<BankAccount>(emptyAccount);
   const [year, setYear] = useState(() => new Date().getFullYear());
   const [forceOcr, setForceOcr] = useState(false);
@@ -45,7 +52,7 @@ export default function BankPdfConverter() {
 
   function retry() { setReady(false); setSetupError(false); setMessage(''); setAttempt((value) => value + 1); }
   function parse(value: string) {
-    const result = parseStatement(value, year); setRows(result.rows); setIgnored(result.unrecognized);
+    const result = analyzeStatement({text:value,lines:[]}, year); setRows(result.rows); setIgnored(result.unrecognized);setCheck(result.check);setLayout(result.layout);
     setMessage(`${result.rows.length} linha(s) candidata(s). Confira os campos e as ${result.unrecognized.length} linha(s) não convertidas antes de exportar.`);
   }
   async function read(file?: File) {
@@ -54,15 +61,34 @@ export default function BankPdfConverter() {
     setBusy(true); setMessage('');
     const controller = new AbortController(); cancellation.current = controller;
     try {
-      const result = await readStatementPdf(file, ai.current, setProgress, controller.signal, forceOcr);
-      controller.signal.throwIfAborted(); setText(result); setFileName(file.name); parse(result);
+      const document = await readStatementPdfDocument(file, ai.current, setProgress, controller.signal, forceOcr,true);
+      controller.signal.throwIfAborted();
+      const result=analyzeStatement(document,year,file.name);
+      const detected={...emptyAccount,...result.account};
+      const matches=companies.filter(company=>detected.holderTaxId?sanitizeCnpj(company.cnpj)===sanitizeCnpj(detected.holderTaxId):detected.holderName&&normalizeBankText(company.razaoSocial||company.nome)===normalizeBankText(detected.holderName));
+      if(matches.length===1) {detected.companyId=matches[0].id;detected.holderTaxId=matches[0].cnpj;detected.holderName=matches[0].razaoSocial||matches[0].nome;}
+      setText(document.text);setFileName(file.name);setRows(result.rows);setIgnored(result.unrecognized);setCheck(result.check);setLayout(result.layout);setAccount(detected);
+      setBankSource(result.metadata.bankSource||(detected.bankId?'Banco sugerido pelo layout — confira':''));
+      setProgress({message:'Leitura concluída. Confira a identificação e as pendências da prévia.',percent:100});
+      setMessage([`${result.rows.length} lançamento(s), ${result.rows.filter(row=>!row.confirmed).length} pendente(s). Todos os lançamentos efetivos do PDF são listados; o período do cabeçalho não os oculta.`,...result.metadata.warnings].join(' '));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Falha ao ler o PDF.');
       if (!ai.current?.available) { setReady(false); setSetupError(true); }
     }
     finally { cancellation.current = undefined; setBusy(false); }
   }
-  const review = (): BankReview => ({ version: 1, fileName, account, rows, text, unrecognized: ignored });
+  const review = (): BankReview => ({ version: 1, fileName, account, rows, text, unrecognized: ignored,check,layout });
+  function updateRows(next:BankTransaction[]) {
+    const previous=new Map(rows.map(row=>[row.id,row]));
+    if(next.length!==rows.length||next.some(row=>{const before=previous.get(row.id);return !before||before.amount!==row.amount||before.direction!==row.direction||before.date!==row.date;})) setCheck(undefined);
+    setRows(next);
+  }
+  async function exportOfx() {
+    if(!account.holderName?.trim()) throw new Error('Informe a empresa/titular deste extrato ou selecione o cadastro da empresa.');
+    if(account.holderTaxId&&!isValidCnpj(account.holderTaxId)) throw new Error('Confira o CNPJ informado. Ele é opcional quando não consta no extrato.');
+    if(check?.status==='mismatch') throw new Error('Há divergência entre lançamentos e saldos. Corrija e confira a prévia antes de exportar.');
+    return saveOfx(account,rows);
+  }
   async function run(action: () => Promise<string>) {
     setBusy(true); setMessage('');
     try { setMessage(await action()); }
@@ -75,6 +101,7 @@ export default function BankPdfConverter() {
     if ((rows.length || text) && !window.confirm('Substituir a prévia pelo rascunho salvo neste navegador?')) return 'Rascunho atual preservado.';
     setRows(saved.rows.map((row) => ({ ...row, confirmed: false }))); setAccount(saved.account); setFileName(saved.fileName);
     setText(typeof saved.text === 'string' ? saved.text : ''); setIgnored(Array.isArray(saved.unrecognized) ? saved.unrecognized : []);
+    setCheck(saved.check);setLayout(saved.layout||'Rascunho local');setBankSource('Dados do rascunho local — confira');
     return 'Rascunho carregado. Confira novamente as linhas antes de exportar.';
   }
 
@@ -87,9 +114,11 @@ export default function BankPdfConverter() {
     <p className="text-xs text-slate-400">Até 50 MB e 100 páginas por arquivo. O cache evita novos downloads, mas o carregamento da IA depende do computador. O navegador pode remover o cache se faltar espaço. PDFs com tabelas, colunas ou páginas inclinadas exigem atenção especial na conferência.</p>
     {fileName && <p className="text-sm text-sky-300">Arquivo: {fileName}</p>}
     {text && <details><summary className="cursor-pointer text-sm text-sky-300">Texto extraído e linhas não convertidas</summary><textarea aria-label="Texto extraído do extrato" className="bk-input mt-3 h-48 w-full font-mono text-xs" disabled={busy} value={text} onChange={(event) => setText(event.target.value)} /><button disabled={busy} className="bk-button-secondary mt-2" onClick={() => { if (rows.length && !window.confirm('Recriar a prévia a partir do texto? As edições de linhas atuais serão substituídas.')) return; try { parse(text); } catch (error) { setMessage(error instanceof Error ? error.message : 'Ano inválido.'); } }}>Recriar prévia do texto</button><p className="mt-3 whitespace-pre-wrap text-xs text-slate-400">{ignored.join('\n')}</p></details>}
-    <TransactionReview rows={rows} onRows={setRows} account={account} onAccount={setAccount} disabled={busy} />
+    {rows.length>0&&<StatementSummary rows={rows} check={check} layout={layout} disabled={busy} onConfirm={()=>setRows(current=>current.map(row=>row.automatic&&!row.warning?{...row,confirmed:true}:row))}/>}
+    {bankSource&&<p className="text-xs text-sky-300">{bankSource}</p>}
+    <TransactionReview rows={rows} onRows={updateRows} account={account} statementLoaded={!!fileName} companies={companies} onAccount={value=>{if(value.closingBalance!==account.closingBalance)setCheck(undefined);setAccount(value);}} disabled={busy} />
     <div className="flex flex-wrap gap-2">
-      <button disabled={busy || !rows.length} className="bk-button disabled:opacity-40" onClick={() => void run(() => saveOfx(account, rows))}><Download size={17} />Salvar OFX conferido</button>
+      <button disabled={busy || !rows.length} className="bk-button disabled:opacity-40" onClick={() => void run(exportOfx)}><Download size={17} />Salvar OFX conferido</button>
       <button disabled={busy || !ready || !rows.length} className="bk-button-secondary disabled:opacity-40" onClick={() => void run(async () => { await saveReview(review()); return 'Rascunho salvo no IndexedDB local, sem guardar o PDF bruto.'; })}><Save size={17} />Salvar rascunho local</button>
       <button disabled={busy || !ready} className="bk-button-secondary disabled:opacity-40" onClick={() => void run(restore)}>Carregar rascunho local</button>
       <button disabled={busy || !rows.length} className="bk-button-secondary disabled:opacity-40" onClick={() => void run(() => savePortableReview(review()))}><FolderOpen size={17} />Salvar cópia em pasta</button>

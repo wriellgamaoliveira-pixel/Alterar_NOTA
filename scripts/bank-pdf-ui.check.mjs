@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { readdirSync,readFileSync } from 'node:fs';
 const require = createRequire(process.env.TEST_BROWSER_PACKAGES + '/package.json');
 const { chromium } = require('playwright');
 const browser = await chromium.launch({ headless: true, executablePath: process.env.TEST_BROWSER_EXECUTABLE });
@@ -24,7 +25,7 @@ try {
   await context.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
   const page = await context.newPage();
   page.on('pageerror', error => console.log('Test page error:', error.message.slice(0, 200)));
-  await page.route('**/bank-pdf-ui-test', route => route.fulfill({ contentType: 'text/html', body: `<div id="root"></div><script type="module">
+  await page.route('**/bank-pdf-ui-test', route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<meta charset="utf-8"><div id="root"></div><script type="module">
     import RefreshRuntime from '/Alterar_NOTA/@react-refresh';
     RefreshRuntime.injectIntoGlobalHook(window);
     window.$RefreshReg$ = () => {}; window.$RefreshSig$ = () => type => type;
@@ -41,7 +42,8 @@ try {
     };
     window.showSaveFilePicker = async () => ({createWritable:async () => ({write:async text => {window.savedOfx=text;},close:async()=>{},abort:async()=>{}})});
     window.confirm = () => true;
-    ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(Converter));
+    const companies=Object.freeze([Object.freeze({id:'company-test',cnpj:'11222333000181',nome:'Empresa fictícia de teste'})]);
+    ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(Converter,{companies}));
   </script>` }));
   await page.goto('http://127.0.0.1:4179/Alterar_NOTA/bank-pdf-ui-test');
   await page.getByText('✅ Sistema configurado e pronto para uso!', { exact: true }).waitFor();
@@ -52,6 +54,9 @@ try {
   assert.equal(await page.getByLabel('Valor linha 1').inputValue(), '123,45');
   assert.equal(await page.getByLabel('Conferir linha 1').isChecked(), false);
   await page.getByLabel('Banco (3 dígitos)').fill('001'); await page.getByLabel('Conta', { exact: true }).fill('TESTE-1');
+  await page.getByLabel('Empresa cadastrada').selectOption('company-test');
+  assert.equal(await page.getByLabel('Empresa / titular do extrato').inputValue(),'Empresa fictícia de teste');
+  assert.equal(await page.getByLabel('CNPJ do titular (opcional)').inputValue(),'11222333000181');
   await page.getByLabel('Saldo final real (R$)').fill('200,00'); await page.getByLabel('Data do saldo final').fill('2026-12-02');
   await page.getByRole('button', { name:'Salvar OFX conferido' }).click();
   await page.getByText(/Revise e confirme data/).waitFor();
@@ -68,6 +73,34 @@ try {
   await page.getByRole('button', { name:'Carregar rascunho local' }).click();
   await page.getByLabel('Histórico linha 1').waitFor(); assert.equal(await page.getByLabel('Conferir linha 1').isChecked(), false);
   await page.getByLabel('Conferir linha 1').check();
+  if(process.env.TEST_BANK_PDF_DIRECTORY) {
+    const files=readdirSync(process.env.TEST_BANK_PDF_DIRECTORY).filter(name=>/\.pdf$/i.test(name)).sort();
+    for(const [index,name] of files.entries()) {
+      await page.locator('input[type=file]').setInputFiles({name,mimeType:'application/pdf',buffer:readFileSync(join(process.env.TEST_BANK_PDF_DIRECTORY,name))});
+      await page.getByText(`Arquivo: ${name}`,{exact:true}).waitFor();
+      if(!await page.getByLabel('Banco (3 dígitos)').inputValue()) await page.getByLabel('Banco (3 dígitos)').fill('000');
+      if(!await page.getByLabel('Conta',{exact:true}).inputValue()) await page.getByLabel('Conta',{exact:true}).fill('TESTE-SEM-GRAVACAO');
+      if(!await page.getByLabel('Empresa / titular do extrato').inputValue()) await page.getByLabel('Empresa / titular do extrato').fill('Titular fictício de teste');
+      const bulk=page.getByRole('button',{name:/^Confirmar \d+ lançamento/});
+      if(await bulk.count()) await bulk.click();
+      await page.getByLabel('Mostrar somente pendentes').check();
+      let reviewed=0;
+      while(await page.getByRole('checkbox',{name:/^Conferir linha/}).count()) {
+        // The pending-only filter removes the checkbox immediately after click.
+        await page.getByRole('checkbox',{name:/^Conferir linha/}).first().click();
+        assert.ok(++reviewed<6000);
+      }
+      await page.getByLabel('Mostrar somente pendentes').uncheck();
+      const summary=await page.locator('p.font-semibold').filter({hasText:/lançamento\(s\)/}).textContent();
+      const count=Number(/· (\d+) lançamento/.exec(summary)[1]);
+      assert.ok(await page.locator('tbody tr').count()<=50,'A tabela deve ser paginada');
+      await page.evaluate(()=>{window.savedOfx=undefined;});
+      await page.getByRole('button',{name:'Salvar OFX conferido'}).click();
+      await page.waitForFunction(()=>typeof window.savedOfx==='string');
+      assert.equal(await page.evaluate(()=>new DOMParser().parseFromString(window.savedOfx,'application/xml').querySelectorAll('STMTTRN').length),count);
+      console.log(`OK: amostra local ${index+1}, ${count} lançamentos em OFX somente em memória, ${reviewed} confirmação(ões) individual(is); nenhum dado bancário escrito em arquivo ou enviado.`);
+    }
+  }
   await page.evaluate(() => { window.showSaveFilePicker = async () => { throw new DOMException('cancelled','AbortError'); }; window.savedOfx=undefined; });
   await page.getByRole('button', { name:'Salvar OFX conferido' }).click();
   await page.getByText('Seleção cancelada. Nenhum arquivo foi salvo.', { exact:true }).waitFor();
