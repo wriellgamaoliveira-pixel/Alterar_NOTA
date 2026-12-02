@@ -8,6 +8,22 @@ export interface BKUnit {
   cidade: string;
   cnpj: string;
   nome: string;
+  razaoSocial?: string;
+  nomeFantasia?: string;
+  inscricaoEstadual?: string;
+  cep?: string;
+  logradouro?: string;
+  numero?: string;
+  complemento?: string;
+  bairro?: string;
+  email?: string;
+  telefone?: string;
+  situacaoCadastral?: string;
+  cnaePrincipal?: string;
+  cnaeDescricao?: string;
+  cnaesSecundarios?: string;
+  fonteCadastro?: 'manual' | 'BrasilAPI';
+  consultadoEm?: string;
 }
 
 export interface BKEvent {

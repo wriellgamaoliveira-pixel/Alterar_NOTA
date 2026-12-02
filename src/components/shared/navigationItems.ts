@@ -1,4 +1,4 @@
-import { Home, FileText, BarChart3, Receipt, Edit3, FolderTree, Landmark, ChartNoAxesCombined, MessageCircle, FileInput, FileOutput, PackageCheck, ReceiptText, RotateCcw, Settings2, ShoppingCart, Files, Database, ArrowLeftRight, PenLine } from 'lucide-react';
+import { Home, FileText, BarChart3, Receipt, Edit3, FolderTree, Landmark, ChartNoAxesCombined, MessageCircle, FileInput, FileOutput, PackageCheck, ReceiptText, RotateCcw, Settings2, ShoppingCart, Files, Database, ArrowLeftRight, PenLine, Building2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { FiscalModule } from '@/types/fiscal';
 
@@ -41,7 +41,10 @@ export function navigationItems(module: FiscalModule): NavigationItem[] {
       { id: 'difal', title: 'Entrada DIFAL', path: '/apuracao/difal', icon: Receipt },
     ] },
     { id: 'acesso', title: 'Solicitar acesso', path: '/solicitar-acesso', icon: MessageCircle },
-    { id: 'armazenamento', title: 'Armazenamento', path: '/armazenamento', icon: Database },
+    { id: 'configuracao', title: 'Configuração', icon: Settings2, children: [
+      { id: 'armazenamento', title: 'Banco e armazenamento', path: '/armazenamento', icon: Database },
+      { id: 'empresas', title: 'Dados da Empresa', path: '/configuracao/empresas', icon: Building2 },
+    ] },
     { id: 'bancario', title: 'Mov. bancárias', icon: ArrowLeftRight, children: [
       { id: 'bancario-manual', title: 'Digitação manual', path: '/movimentacoes-bancarias/manual', icon: PenLine },
       { id: 'bancario-leitura', title: 'Leitura de extrato', path: '/movimentacoes-bancarias/leitura', icon: FileInput },

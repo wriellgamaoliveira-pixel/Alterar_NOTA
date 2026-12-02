@@ -8,6 +8,7 @@
 .radial-sector { cursor: pointer; outline: none; pointer-events: auto; }
 .radial-sector > path { fill: #17263c; stroke: #334155; stroke-width: 1; transition: fill 120ms, stroke 120ms; }
 .radial-sector text { fill: #e2e8f0; font: 500 11px Inter, sans-serif; pointer-events: none; }
+.radial-label { pointer-events: none; }
 .radial-sector svg { color: #7dd3fc; pointer-events: none; }
 .radial-sector:hover > path, .radial-sector.is-active > path { fill: #075985; stroke: #38bdf8; }
 .radial-sector:focus-visible > path { fill: #075985; stroke: #bae6fd; stroke-width: 3; }

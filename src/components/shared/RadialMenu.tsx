@@ -83,8 +83,10 @@ export default function RadialMenu({ items, pathname, onNavigate }: Props) {
     return <g key={item.id} role="button" tabIndex={phase === 'open' ? 0 : -1} aria-label={item.title} aria-expanded={item.children ? isSelected : undefined} aria-controls={item.children ? `${panelId}-sub` : undefined} aria-current={item.path === pathname ? 'page' : undefined} className={`radial-sector ${isSelected || active(item) ? 'is-active' : ''}`} onClick={() => choose(item)} onKeyDown={(event) => keyActivate(event, item)} onFocus={() => { keepOpen(); if (!submenu) hover(item); }} onPointerEnter={(event) => { if (event.pointerType === 'mouse') { if (submenu) keepOpen(); else hover(item); } }}>
       <title>{item.title}</title>
       <path d={fanSlice(submenu ? 220 : 60, submenu ? 366 : 212, angles.start, angles.end)} />
-      <item.icon x={point.x - 10} y={point.y - 22} width={20} height={20} aria-hidden="true" />
-      <text x={point.x} y={point.y + 14} textAnchor="middle">{item.title}</text>
+      <g className="radial-label" transform={`translate(${point.x} ${point.y}) rotate(${angles.middle})`} aria-hidden="true">
+        <item.icon x={-10} y={-22} width={20} height={20} />
+        <text x={0} y={14} textAnchor="middle">{item.title}</text>
+      </g>
     </g>;
   };
 

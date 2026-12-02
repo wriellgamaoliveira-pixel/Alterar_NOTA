@@ -66,13 +66,19 @@ try {
   await trigger.click(); await page.locator('#outside').click(); await page.waitForTimeout(350);
   assert.equal(await trigger.getAttribute('aria-expanded'), 'false'); results.push('clique fora');
   await trigger.click();
-  await page.getByRole('button', { name: 'Armazenamento', exact: true }).click();
+  await page.getByRole('button', { name: 'Configuração', exact: true }).hover();
+  if (process.env.TEST_SETTINGS_SCREENSHOT) await page.screenshot({ path: process.env.TEST_SETTINGS_SCREENSHOT });
+  for (const label of await page.locator('.radial-label text').all()) {
+    const bounds = await label.boundingBox();
+    assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= 1222 && bounds.y + bounds.height <= 893, 'O nome deve permanecer visível dentro da janela');
+  }
+  await page.getByRole('button', { name: 'Banco e armazenamento', exact: true }).click();
   assert.equal(await page.evaluate(() => window.chosenPath), '/armazenamento');
   await page.waitForTimeout(350); await trigger.click();
   await page.getByRole('button', { name: 'Mov. bancárias', exact: true }).hover();
   await page.getByRole('button', { name: 'PDF para OFX', exact: true }).click();
   assert.equal(await page.evaluate(() => window.chosenPath), '/movimentacoes-bancarias/pdf-ofx');
-  results.push('menus de armazenamento e movimentações bancárias');
+  results.push('submenu Configuração com armazenamento e movimentações bancárias');
   await context.close();
   const mobile = await mount({ width: 390, height: 844 }, 'nfe', true);
   await mobile.page.getByRole('button', { name: 'Abrir menu de navegação' }).tap();

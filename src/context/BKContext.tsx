@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { classifyCFOP, parseBKXml } from '@/parsers/bkParser';
+import { prepareCompanySave } from '@/services/companyData';
 import {
   ensureDirectoryPermission,
   listChangedXmlFiles,
@@ -20,6 +21,7 @@ import {
   type BKEvent,
   type BKStoredState,
   type BKSyncResult,
+  type BKUnit,
 } from '@/types/bk';
 
 const LEGACY_STORAGE_KEY = 'portal-fiscal-bk-v1';
@@ -31,6 +33,7 @@ interface BKContextValue extends BKStoredState {
   saveConfigAndReclassify: (config: BKCFOPConfig, deadlineDays: number, warningDays: number, from?: string, to?: string) => { ok: boolean; message: string; count: number };
   importBatch: (documents: BKDocument[], events: Array<{ accessKey: string; event: BKEvent }>) => { imported: number; updated: number };
   saveDocument: (document: BKDocument) => void;
+  saveUnit: (company: BKUnit) => Promise<{ ok: boolean; message: string }>;
   deleteDocuments: (ids: string[]) => { ok: boolean; message: string };
   selectStorageFolder: () => Promise<string>;
   syncStorageFolder: (requestPermission?: boolean) => Promise<BKSyncResult>;
@@ -182,6 +185,21 @@ export function BKProvider({ children }: { children: React.ReactNode }) {
     setState((current) => ({ ...current, documents: [...current.documents.filter((item) => item.id !== document.id), document] }));
   }, []);
 
+  const saveUnit = useCallback<BKContextValue['saveUnit']>(async (incoming) => {
+    if (!storageReady || storageError) return { ok: false, message: 'O armazenamento local precisa estar disponível antes de salvar o cadastro.' };
+    try {
+      const current = stateRef.current;
+      const company = prepareCompanySave(incoming, current.units, current.documents.map((document) => document.unitId));
+      const next = { ...current, units: current.units.some((unit) => unit.id === company.id)
+        ? current.units.map((unit) => unit.id === company.id ? company : unit) : [...current.units, company] };
+      setState(next); stateRef.current = next;
+      await saveIndexedState(next);
+      return { ok: true, message: 'Empresa salva no cadastro local. O CNPJ será utilizado para identificar o emitente nas próximas importações.' };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : 'Não foi possível confirmar a gravação local do cadastro. Tente novamente.' };
+    }
+  }, [storageReady, storageError]);
+
   const deleteDocuments = useCallback<BKContextValue['deleteDocuments']>((ids) => {
     if (stateRef.current.documents.some((item) => ids.includes(item.id) && item.shipmentId))
       return { ok: false, message: 'Há documento vinculado a embarque. Desvincule-o antes de excluir.' };
@@ -280,8 +298,8 @@ export function BKProvider({ children }: { children: React.ReactNode }) {
     return () => { window.clearTimeout(initialSync); window.clearInterval(timer); };
   }, [state.autoSyncMinutes, state.folderName, storageReady, syncStorageFolder]);
 
-  const value = useMemo(() => ({ ...state, storageReady, storageBusy, storageError, saveConfigAndReclassify, importBatch, saveDocument, deleteDocuments, selectStorageFolder, syncStorageFolder, exportPortableBackup, importPortableBackup, setAutoSyncMinutes, loadDocumentXmlFiles }),
-    [state, storageReady, storageBusy, storageError, saveConfigAndReclassify, importBatch, saveDocument, deleteDocuments, selectStorageFolder, syncStorageFolder, exportPortableBackup, importPortableBackup, setAutoSyncMinutes, loadDocumentXmlFiles]);
+  const value = useMemo(() => ({ ...state, storageReady, storageBusy, storageError, saveConfigAndReclassify, importBatch, saveDocument, saveUnit, deleteDocuments, selectStorageFolder, syncStorageFolder, exportPortableBackup, importPortableBackup, setAutoSyncMinutes, loadDocumentXmlFiles }),
+    [state, storageReady, storageBusy, storageError, saveConfigAndReclassify, importBatch, saveDocument, saveUnit, deleteDocuments, selectStorageFolder, syncStorageFolder, exportPortableBackup, importPortableBackup, setAutoSyncMinutes, loadDocumentXmlFiles]);
   return <BKContext.Provider value={value}>{storageReady ? children : <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-300">Abrindo a base central de documentos…</div>}</BKContext.Provider>;
 }
 

@@ -20,6 +20,7 @@ import SolicitarAcesso from '@/pages/SolicitarAcesso';
 import AccessGate from '@/components/shared/AccessGate';
 import LocalStorageSettings from '@/pages/LocalStorageSettings';
 import BankMovements from '@/pages/BankMovements';
+import CompanySettings from '@/pages/CompanySettings';
 
 function App() {
   return (
@@ -32,6 +33,7 @@ function App() {
             <Route path="/" element={<Home />} />
             <Route path="/solicitar-acesso" element={<SolicitarAcesso />} />
             <Route path="/armazenamento" element={<LocalStorageSettings />} />
+            <Route path="/configuracao/empresas" element={<CompanySettings />} />
             <Route path="/movimentacoes-bancarias" element={<Navigate to="/movimentacoes-bancarias/manual" replace />} />
             <Route path="/movimentacoes-bancarias/:section" element={<BankMovements />} />
             <Route path="/nota-unica" element={<NotaUnica />} />
