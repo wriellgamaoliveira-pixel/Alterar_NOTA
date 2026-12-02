@@ -1,4 +1,4 @@
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import { ModuleProvider } from '@/context/ModuleContext';
 import Navbar from '@/components/shared/Navbar';
 import Home from '@/pages/Home';
@@ -18,6 +18,8 @@ import BKDocuments from '@/pages/BKDocuments';
 import BKConfigPage from '@/pages/BKConfig';
 import SolicitarAcesso from '@/pages/SolicitarAcesso';
 import AccessGate from '@/components/shared/AccessGate';
+import LocalStorageSettings from '@/pages/LocalStorageSettings';
+import BankMovements from '@/pages/BankMovements';
 
 function App() {
   return (
@@ -29,6 +31,9 @@ function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/solicitar-acesso" element={<SolicitarAcesso />} />
+            <Route path="/armazenamento" element={<LocalStorageSettings />} />
+            <Route path="/movimentacoes-bancarias" element={<Navigate to="/movimentacoes-bancarias/manual" replace />} />
+            <Route path="/movimentacoes-bancarias/:section" element={<BankMovements />} />
             <Route path="/nota-unica" element={<NotaUnica />} />
             <Route path="/resumo-cclass" element={<ResumoCClass />} />
             <Route path="/resumo-imposto" element={<ResumoImposto />} />

@@ -73,9 +73,11 @@ export default function RadialMenu({ items, pathname, onNavigate }: Props) {
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
   });
 
-  const center = Math.max(-55, Math.min(55, (items.findIndex((item) => item.id === selected) + 0.5) * 180 / items.length - 90));
+  const submenuSpan = Math.min(100, children.length * 28);
+  const maxCenter = 90 - submenuSpan / 2;
+  const center = Math.max(-maxCenter, Math.min(maxCenter, (items.findIndex((item) => item.id === selected) + 0.5) * 180 / items.length - 90));
   const sector = (item: NavigationItem, index: number, count: number, submenu = false) => {
-    const angles = fanAngles(index, count, submenu ? center : 0, submenu ? Math.min(100, count * 28) : 180);
+    const angles = fanAngles(index, count, submenu ? center : 0, submenu ? submenuSpan : 180);
     const point = arcPoint(submenu ? 294 : 144, angles.middle);
     const isSelected = selected === item.id;
     return <g key={item.id} role="button" tabIndex={phase === 'open' ? 0 : -1} aria-label={item.title} aria-expanded={item.children ? isSelected : undefined} aria-controls={item.children ? `${panelId}-sub` : undefined} aria-current={item.path === pathname ? 'page' : undefined} className={`radial-sector ${isSelected || active(item) ? 'is-active' : ''}`} onClick={() => choose(item)} onKeyDown={(event) => keyActivate(event, item)} onFocus={() => { keepOpen(); if (!submenu) hover(item); }} onPointerEnter={(event) => { if (event.pointerType === 'mouse') { if (submenu) keepOpen(); else hover(item); } }}>

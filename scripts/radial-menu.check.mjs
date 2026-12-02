@@ -51,7 +51,8 @@ try {
   await page.getByRole('button', { name: 'Documentos', exact: true }).hover();
   if (process.env.TEST_MENU_SCREENSHOT) await page.screenshot({ path: process.env.TEST_MENU_SCREENSHOT });
   const scrollBefore = await page.evaluate(() => window.scrollY);
-  await page.mouse.move(180, 410, { steps: 12 });
+  const parentBox = await page.getByRole('button', { name: 'Documentos', exact: true }).locator('text').boundingBox();
+  await page.mouse.move(parentBox.x + parentBox.width / 2, parentBox.y - 10, { steps: 12 });
   await page.waitForTimeout(150);
   await page.getByRole('button', { name: 'Nota Única', exact: true }).hover();
   assert.equal(await page.evaluate(() => window.scrollY), scrollBefore); results.push('travessia do arco externo e rolagem preservada');
@@ -64,6 +65,14 @@ try {
   assert.equal(await trigger.evaluate(element => element === document.activeElement), true); results.push('teclado Tab e Esc com retorno de foco');
   await trigger.click(); await page.locator('#outside').click(); await page.waitForTimeout(350);
   assert.equal(await trigger.getAttribute('aria-expanded'), 'false'); results.push('clique fora');
+  await trigger.click();
+  await page.getByRole('button', { name: 'Armazenamento', exact: true }).click();
+  assert.equal(await page.evaluate(() => window.chosenPath), '/armazenamento');
+  await page.waitForTimeout(350); await trigger.click();
+  await page.getByRole('button', { name: 'Mov. bancárias', exact: true }).hover();
+  await page.getByRole('button', { name: 'PDF para OFX', exact: true }).click();
+  assert.equal(await page.evaluate(() => window.chosenPath), '/movimentacoes-bancarias/pdf-ofx');
+  results.push('menus de armazenamento e movimentações bancárias');
   await context.close();
   const mobile = await mount({ width: 390, height: 844 }, 'nfe', true);
   await mobile.page.getByRole('button', { name: 'Abrir menu de navegação' }).tap();
