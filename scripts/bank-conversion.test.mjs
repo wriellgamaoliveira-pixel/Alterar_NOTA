@@ -44,6 +44,16 @@ test('OFX escapes XML, preserves cents and debit sign, includes real ledger bala
   assert.equal(new Set(repeatedIds).size, 2);
   assert.equal(ids[0], repeatedIds[0]);
 });
+test('document is optional; references and batches preserve zeros without altering existing FITIDs',async()=>{
+  const plain=await createOfx(account,[row]);
+  assert.doesNotMatch(plain,/<REFNUM>/);
+  const withDoc=await createOfx(account,[{...row,documentId:'0000123-A&',lotId:'0012'}]);
+  assert.match(withDoc,/<REFNUM>0000123-A&amp;<\/REFNUM>/);assert.match(withDoc,/Lote: 0012/);
+  assert.equal(/<FITID>(.*?)<\/FITID>/.exec(plain)[1],/<FITID>(.*?)<\/FITID>/.exec(withDoc)[1]);
+  const long='A'.repeat(40);const withLongDoc=await createOfx(account,[{...row,documentId:long}]);
+  assert.doesNotMatch(withLongDoc,/<REFNUM>/);assert.ok(withLongDoc.includes(`DOC: ${long}`));
+  const withBlank=await createOfx(account,[{...row,documentId:' ',lotId:''}]);assert.doesNotMatch(withBlank,/<REFNUM>|Lote:/);
+});
 test('line segmentation identifies synthetic rows without sending any images', () => {
   const width = 300, height = 80; const data = new Uint8ClampedArray(width * height * 4).fill(255);
   for (const top of [10, 45]) for (let y = top; y < top + 12; y++) for (let x = 20; x < 180; x++) { const p = (y * width + x) * 4; data[p] = data[p + 1] = data[p + 2] = 0; }

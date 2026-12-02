@@ -1,5 +1,6 @@
 import type { BankTransaction } from './types';
 import { moneyTokens, validBankDate } from './statement-values.ts';
+import { labelledReferences } from './statement-documents.ts';
 export { amountToCents, validBankDate } from './statement-values.ts';
 
 // Generic starting point, not a bank-specific financial classifier. Every row needs review.
@@ -26,6 +27,7 @@ export function parseStatement(text: string, referenceYear: number) {
       !validBankDate(isoDate) && 'Data inválida. Corrija antes de exportar.',
       conflictingSigns && 'Sinais de crédito e débito conflitantes. Confira.'].filter(Boolean);
     rows.push({ id: `line-${index}`, date: validBankDate(isoDate) ? isoDate : '', description, amount: value.amount, direction, confirmed: false, source: line,
+      ...labelledReferences(body),
       warning: warnings.join(' ') || undefined });
   }
   return { rows, unrecognized };

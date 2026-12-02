@@ -1,6 +1,7 @@
 import { centsText, lineText, moneyTokens, normalizeBankText, signedCents, statementDate } from './statement-values.ts';
 import type { BankTransaction, StatementLine } from './types';
 import type { TableResult } from './statement-table';
+import { labelledReferences } from './statement-documents.ts';
 
 // Mobile statement cards group transactions under a written-out date. Amounts
 // may occupy a different baseline from the history and have a separate '-R$'.
@@ -38,6 +39,7 @@ export function parseStatementCards(lines: StatementLine[], year: number): Table
   const rows = entries.flatMap(entry => entry.row ? [entry.row] : []);
   for (const entry of entries) if (entry.row) {
     entry.row.description = entry.description || 'Conferir histórico no PDF'; entry.row.source = `${entry.description}\n${lineText(entry.line)}`;
+    Object.assign(entry.row,labelledReferences(entry.row.source));
     if (!entry.description) { entry.row.automatic = false; entry.row.warning = 'Histórico não localizado com segurança.'; }
   }
   const opening = entries.find(entry=>entry.opening)?.balance;

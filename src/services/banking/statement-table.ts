@@ -1,9 +1,10 @@
 import { centsText, isBalanceLabel, lineText, moneyTokens, normalizeBankText, positionedMoney, signedCents, statementDate } from './statement-values.ts';
 import type { BankAccount, BankTransaction, StatementCheck, StatementLine } from './types';
 import type { BankMetadata } from './statement-metadata';
+import { columnReferences, referenceColumnsOf, type ReferenceColumn } from './statement-documents.ts';
 
 interface Column { name: 'credit' | 'debit' | 'value' | 'balance'; x: number }
-interface Columns { money: Column[]; history: number; descriptionEnd: number; bb: boolean }
+interface Columns { money: Column[]; history: number; descriptionEnd: number; bb: boolean; references: ReferenceColumn[] }
 interface Entry { line: StatementLine; date: string; row?: BankTransaction; balance?: number; description: string }
 export interface TableResult { rows: BankTransaction[]; unrecognized: string[]; account: Partial<BankAccount>; check: StatementCheck; layout: string }
 
@@ -21,9 +22,10 @@ function columnsOf(line: StatementLine): Columns | undefined {
     .flatMap(([word, name]) => { const x = positions(word); return x === undefined ? [] : [{ name, x }]; });
   if (!money.some(column => column.name !== 'balance')) return;
   const history = positions('historico') ?? positions('lancamento') ?? 0;
-  const doc = positions('documento') ?? positions('dcto');
+  const references=referenceColumnsOf(line);
+  const doc = positions('documento') ?? positions('dcto') ?? references.find(column=>column.kind==='documentId')?.center;
   return { money, history: Math.max(0, history - 45), descriptionEnd: doc && doc > history ? doc - 30 : Math.min(...money.map(col => col.x)) - 65,
-    bb: /\bdia\b.*\blote\b.*documento.*historico.*valor/.test(text) };
+    bb: /\bdia\b.*\blote\b.*documento.*historico.*valor/.test(text),references };
 }
 
 export function parseStatementTable(lines: StatementLine[], year: number, metadata: BankMetadata): TableResult | undefined {
@@ -64,6 +66,7 @@ export function parseStatementTable(lines: StatementLine[], year: number, metada
       // balances verify that convention. They stay unconfirmed until checked.
       const direction = conflict ? '' : columnDirection || value.direction || (columns.money.some(col => col.name === 'balance') ? 'credit' : '');
       entry.row = { id: `pdf-${line.page}-${entries.length}`, date: currentDate, description: '', amount: value.amount, direction, confirmed: false, source: text,
+        ...columnReferences(line,columns.references),
         evidence: columnDirection ? `Coluna de ${columnDirection === 'credit' ? 'crédito' : 'débito'}` : value.explicit ? 'Sinal explícito no valor do PDF' : 'Valor sem sinal em tabela com saldo',
         automatic: line.source === 'native' && dateReliable && !!direction && !conflict && amounts.length === 1 && (value.explicit || !!columnDirection),
         warning: conflict ? 'Sinal e coluna conflitantes. Confira.' : amounts.length > 1 ? 'Mais de um valor de lançamento na linha. Confira.' : !dateReliable ? 'Ano preenchido pela referência; confira a data.' : undefined };

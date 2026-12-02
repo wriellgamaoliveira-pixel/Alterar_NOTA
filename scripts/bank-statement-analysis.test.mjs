@@ -83,3 +83,33 @@ test('unreconciled offsetting transactions after the last balance do not count a
   const result=analyzeStatement(makeDoc(rows),2026);
   assert.equal(result.check.status,'partial');assert.ok(result.rows.every(row=>!row.confirmed));
 });
+test('document aliases preserve identifiers and leading zeros, while blank cells stay blank',()=>{
+  for(const alias of ['DOC','Doc.','Dcto.','Docto','Documento']) {
+    const lines=table();lines[0]=line(0,[[0,'Data'],[100,'Histórico'],[260,alias],[340,'Crédito'],[430,'Débito'],[540,'Saldo']]);
+    lines[2].parts.push({x:260,text:'0000123-A',width:36});
+    const result=analyzeStatement(makeDoc(lines),2026);
+    assert.equal(result.rows[0].documentId,'0000123-A');assert.equal(result.rows[1].documentId,'');
+    assert.equal(result.check.status,'matched');
+  }
+});
+test('batch and document columns remain separate; a batch is never invented as a document',()=>{
+  const head=line(0,[[0,'Dia'],[85,'Lote'],[150,'Documento'],[270,'Histórico'],[540,'Valor']]);
+  const lines=[head,line(20,[[0,'02/12/2026'],[85,'0012'],[150,'000004567890'],[270,'Pagamento'],[540,'10,00 (-)']])];
+  const result=analyzeStatement(makeDoc(lines),2026);
+  assert.equal(result.rows[0].lotId,'0012');assert.equal(result.rows[0].documentId,'000004567890');
+  lines[0]=line(0,[[0,'Dia'],[85,'Lote'],[270,'Histórico'],[540,'Valor']]);lines[1].parts=lines[1].parts.filter(part=>part.x!==150);
+  const batchOnly=analyzeStatement(makeDoc(lines),2026).rows[0];
+  assert.equal(batchOnly.lotId,'0012');assert.equal(batchOnly.documentId,undefined);
+});
+test('one Lote/Documento column preserves its original combined reference',()=>{
+  const lines=table();lines[0]=line(0,[[0,'Data'],[100,'Histórico'],[240,'Lote/Documento'],[350,'Crédito'],[430,'Débito'],[540,'Saldo']]);
+  lines[2].parts.push({x:240,text:'0012/000045',width:40});
+  const result=analyzeStatement(makeDoc(lines),2026);
+  assert.equal(result.rows[0].documentId,'0012/000045');assert.equal(result.rows[0].lotId,undefined);
+});
+test('an absent document column never borrows a history number, account, CPF or CNPJ',()=>{
+  const lines=table();lines[0]=line(0,[[0,'Data'],[100,'Histórico'],[340,'Crédito'],[430,'Débito'],[540,'Saldo']]);
+  lines[2].parts[1].text='PIX 11222333000181';
+  const result=analyzeStatement(makeDoc(lines),2026);
+  assert.ok(result.rows.every(row=>row.documentId===undefined));
+});

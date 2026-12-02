@@ -33,6 +33,7 @@ A rota `#/movimentacoes-bancarias/pdf-ofx` agora carrega o conversor sob demanda
 | `src/services/banking/statement-table.ts` | Tabelas com Crédito/Débito/Saldo ou Valor/Saldo, históricos quebrados e conferência nas duas ordens de listagem. |
 | `src/services/banking/statement-cards.ts` | Extratos em cartões com datas por extenso, valores em outra linha e saldos diários. |
 | `src/services/banking/statement-metadata.ts` | Banco, agência, conta e titular no cabeçalho. Não usa CNPJ de contraparte de Pix como titular. |
+| `src/services/banking/statement-documents.ts` | DOC/Documento/Docto/Dcto e Lote nas colunas identificadas do PDF; referências explicitamente rotuladas na leitura genérica/cartões. |
 | `src/services/banking/ofx-writer.ts` | Validação, valores em centavos inteiros, escape XML e OFX 2.1.1 em BRL. |
 | `src/services/banking/db-manager.ts` | IndexedDB local do módulo bancário. Não abre a base fiscal BK. |
 | `src/services/banking/local-files.ts` | File System Access API e alternativa de download. |
@@ -69,6 +70,16 @@ Banco pode ser identificado pelo cabeçalho, sugerido pelo nome do arquivo ou pe
 No teste real, o OCR leu `2026` como `2016` em uma linha sintética. Mesmo texto plausível pode estar errado. Nenhum OFX é salvo com linhas pendentes/inválidas, titular ausente ou divergência de conciliação ainda indicada. Após editar datas/valores ou remover linhas, a conciliação original deixa de validar a prévia alterada e as linhas editadas precisam ser conferidas. Não é inventado saldo zero. Os FITIDs são hashes locais determinísticos, com ordinal para linhas idênticas; não são identificadores oficiais fornecidos pelo banco.
 
 O arquivo usa OFX XML 2.1.1 com saldo contábil real informado. A importação em um programa contábil específico precisa de teste com esse programa; alguns aceitam somente outras versões de OFX. Não foi afirmada homologação com um banco ou software externo.
+
+## DOC e lote do lançamento
+
+A prévia tem a coluna editável **DOC / Documento**, entre Histórico e Valor. Aceita cabeçalhos DOC, Documento, Docto e Dcto. Se o PDF tem colunas separadas Lote e Documento, ambas são preservadas em campos distintos; a coluna Lote aparece nesses casos. Um único cabeçalho Lote/Documento preserva a referência combinada no DOC, sem adivinhar sua divisão. Identificadores permanecem como texto, incluindo zeros iniciais. Campos ausentes ficam vazios, com indicação visual “Não informado”, e não bloqueiam o OFX. Não se inventa DOC a partir do lote, data, conta ou CPF/CNPJ no histórico.
+
+Documento e lote permanecem no rascunho local e na cópia JSON. Editá-los retira a confirmação da linha. No OFX, o DOC informado usa a referência opcional `REFNUM` quando tem até 32 caracteres; identificadores maiores permanecem completos no `MEMO`, sem truncamento. Lote é preservado no `MEMO` como `Lote: ...`, sem ser confundido com número do documento. DOC vazio não gera referência vazia. O cálculo dos FITIDs existentes foi preservado para evitar que adicionar o DOC mude os identificadores de exportações anteriores. [Campo REFNUM na especificação OFX](https://www.financialdataexchange.org/common/Uploaded%20files/OFX%20files/OFX%202.2.pdf#page=225).
+
+Rascunhos criados antes dessa funcionalidade continuam compatíveis, com DOC vazio. Para capturar os documentos do PDF original, selecione esse PDF novamente e confirme a substituição da prévia, salvando antes eventuais edições que queira preservar.
+
+Nos mesmos quatro PDFs locais, o teste identificou respectivamente 7, 0, 45 e 262 documentos: 314 referências e 240 movimentos sem DOC. Foram mantidos 34 lotes separados no terceiro PDF. Os 554 movimentos, os sinais e os resultados de conciliação não mudaram. As referências geradas no OFX foram verificadas em memória; nenhum arquivo bancário foi enviado ou gravado nesse teste. Os testes com dados fictícios cobrem aliases, zeros iniciais, documento ausente, lote sem documento, referência combinada, rascunho, edição e exportação opcional.
 
 ## Verificações
 

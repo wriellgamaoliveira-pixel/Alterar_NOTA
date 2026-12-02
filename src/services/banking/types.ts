@@ -2,6 +2,8 @@ export interface BankTransaction {
   id: string;
   date: string;
   description: string;
+  documentId?: string;
+  lotId?: string;
   amount: string;
   direction: '' | 'credit' | 'debit';
   confirmed: boolean;

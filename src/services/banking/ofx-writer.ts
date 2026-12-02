@@ -34,7 +34,10 @@ export async function createOfx(account: BankAccount, rows: BankTransaction[]) {
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${identity}|${occurrence}`));
     const fitid = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
     const amount = `${row.direction === 'debit' ? '-' : ''}${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
-    transactions.push(`<STMTTRN><TRNTYPE>${row.direction === 'debit' ? 'DEBIT' : 'CREDIT'}</TRNTYPE><DTPOSTED>${row.date.replace(/-/g, '')}120000</DTPOSTED><TRNAMT>${amount}</TRNAMT><FITID>${fitid}</FITID><MEMO>${xml(row.description.trim())}</MEMO></STMTTRN>`);
+    const documentId=row.documentId?.trim()||'', lotId=row.lotId?.trim()||'';
+    const reference=documentId&&Array.from(documentId).length<=32?`<REFNUM>${xml(documentId)}</REFNUM>`:'';
+    const memo=[row.description.trim(),documentId&&!reference?`DOC: ${documentId}`:'',lotId?`Lote: ${lotId}`:''].filter(Boolean).join(' | ');
+    transactions.push(`<STMTTRN><TRNTYPE>${row.direction === 'debit' ? 'DEBIT' : 'CREDIT'}</TRNTYPE><DTPOSTED>${row.date.replace(/-/g, '')}120000</DTPOSTED><TRNAMT>${amount}</TRNAMT><FITID>${fitid}</FITID>${reference}<MEMO>${xml(memo)}</MEMO></STMTTRN>`);
   }
   const dates = rows.map((row) => row.date).sort();
   const balanceCents = amountToCents(account.closingBalance.replace(/^-/, ''), true)!;
