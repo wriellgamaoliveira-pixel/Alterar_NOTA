@@ -33,6 +33,8 @@ A integração já está feita no React existente. Para reutilizar a tela, impor
 
 Dependências diretas adicionadas: `@huggingface/transformers` **3.8.1** e `pdfjs-dist` **5.4.624**, fixadas no `package-lock.json`. A instalação local usou `--ignore-scripts`. O projeto mantém npm e seu fluxo existente de build. O worker utiliza formato ES no Vite, com os arquivos JS/WASM da mesma versão do ONNX Runtime que acompanha Transformers.js; não busca um runtime de outra versão em CDN.
 
+O pacote Transformers.js também declara uma dependência transitiva de ONNX Runtime para Node. O workflow do GitHub usa `ONNXRUNTIME_NODE_INSTALL_CUDA=skip` somente na etapa `npm ci`: a compilação estática não precisa baixar binários CUDA de servidor. O processamento publicado continua usando WASM no navegador. Essa opção evita a tentativa de baixar um artefato CUDA que retornou 404 no primeiro teste de publicação.
+
 ## Persistência, rede e memória
 
 - O IndexedDB `portal-fiscal-bank-ai`, versão 1, tem o object store `local`, com indicador de preparação e último rascunho bancário. O PDF bruto não é persistido. As bases, cadastros e documentos fiscais existentes permanecem com seus serviços anteriores.
