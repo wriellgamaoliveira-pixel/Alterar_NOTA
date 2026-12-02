@@ -20,7 +20,7 @@ export default function RadialMenu({ items, pathname, onNavigate }: Props) {
   const panelId = useId();
   const current = items.find((item) => item.id === selected);
   const children = current?.children || [];
-  const listSubmenu = compact || children.length > 5;
+  const listSubmenu = compact || children.length > 9;
   const active = (item: NavigationItem): boolean => item.path === pathname || Boolean(item.children?.some(active));
 
   function cancelTimers() { clearTimeout(openTimer.current); clearTimeout(closeTimer.current); clearTimeout(finishTimer.current); }
@@ -73,7 +73,7 @@ export default function RadialMenu({ items, pathname, onNavigate }: Props) {
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
   });
 
-  const submenuSpan = Math.min(100, children.length * 28);
+  const submenuSpan = Math.min(180, children.length * 28);
   const maxCenter = 90 - submenuSpan / 2;
   const center = Math.max(-maxCenter, Math.min(maxCenter, (items.findIndex((item) => item.id === selected) + 0.5) * 180 / items.length - 90));
   const sector = (item: NavigationItem, index: number, count: number, submenu = false) => {

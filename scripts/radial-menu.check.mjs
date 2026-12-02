@@ -39,6 +39,9 @@ try {
   assert.equal(await trigger.getAttribute('aria-expanded'), 'true'); results.push('abertura por hover');
   const bk = page.getByRole('button', { name: 'BK Documentos', exact: true });
   await bk.hover();
+  assert.equal(await page.locator('.radial-sub .radial-sector').count(), 7);
+  assert.equal(await page.locator('.radial-sublist').count(), 0);
+  if (process.env.TEST_BK_SCREENSHOT) await page.screenshot({ path: process.env.TEST_BK_SCREENSHOT });
   await page.getByRole('button', { name: 'Importação XML', exact: true }).hover();
   await page.waitForTimeout(350);
   assert.equal(await bk.getAttribute('aria-expanded'), 'true'); results.push('travessia ao submenu sem fechamento');
