@@ -1,0 +1,88 @@
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+const require = createRequire(process.env.TEST_BROWSER_PACKAGES + '/package.json');
+const { chromium } = require('playwright');
+const browser = await chromium.launch({ headless: true, executablePath: process.env.TEST_BROWSER_EXECUTABLE });
+
+function syntheticPdf() {
+  const content = 'BT /F1 14 Tf 50 750 Td (02/12/2026 TESTE 123,45 C) Tj ET';
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>', `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+  ];
+  let pdf = '%PDF-1.4\n'; const offsets = [0];
+  objects.forEach((object, index) => { offsets.push(pdf.length); pdf += `${index + 1} 0 obj\n${object}\nendobj\n`; });
+  const xref = pdf.length; pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  offsets.slice(1).forEach(offset => { pdf += `${String(offset).padStart(10, '0')} 00000 n \n`; });
+  return Buffer.from(pdf + `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`, 'ascii');
+}
+try {
+  const context = await browser.newContext({ acceptDownloads: true });
+  await context.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
+  const page = await context.newPage();
+  page.on('pageerror', error => console.log('Test page error:', error.message.slice(0, 200)));
+  await page.route('**/bank-pdf-ui-test', route => route.fulfill({ contentType: 'text/html', body: `<div id="root"></div><script type="module">
+    import RefreshRuntime from '/Alterar_NOTA/@react-refresh';
+    RefreshRuntime.injectIntoGlobalHook(window);
+    window.$RefreshReg$ = () => {}; window.$RefreshSig$ = () => type => type;
+    window.__vite_plugin_react_preamble_installed__ = true;
+  </script><script type="module">
+    import React from '/Alterar_NOTA/node_modules/.vite/deps/react.js';
+    import ReactDOM from '/Alterar_NOTA/node_modules/.vite/deps/react-dom_client.js';
+    import '/Alterar_NOTA/src/index.css';
+    import Converter from '/Alterar_NOTA/src/components/banking/BankPdfConverter.tsx';
+    const NativeWorker = window.Worker;
+    window.Worker = function(url, options) {
+      if(String(url).includes('ocr.worker')) return { onmessage:null, onerror:null, postMessage(data) { setTimeout(() => this.onmessage?.({data:{id:data.id,result:'',error:window.failSetup ? 'Falha de rede simulada.' : undefined}}), 0); }, terminate() {} };
+      return new NativeWorker(url,options);
+    };
+    window.showSaveFilePicker = async () => ({createWritable:async () => ({write:async text => {window.savedOfx=text;},close:async()=>{},abort:async()=>{}})});
+    window.confirm = () => true;
+    ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(Converter));
+  </script>` }));
+  await page.goto('http://127.0.0.1:4179/Alterar_NOTA/bank-pdf-ui-test');
+  await page.getByText('✅ Sistema configurado e pronto para uso!', { exact: true }).waitFor();
+  await page.getByLabel('Ano de referência do extrato').fill('2026');
+  await page.locator('input[type=file]').setInputFiles({ name: 'extrato-ficticio.pdf', mimeType: 'application/pdf', buffer: syntheticPdf() });
+  await page.getByLabel('Histórico linha 1').waitFor();
+  assert.equal(await page.getByLabel('Data linha 1').inputValue(), '2026-12-02');
+  assert.equal(await page.getByLabel('Valor linha 1').inputValue(), '123,45');
+  assert.equal(await page.getByLabel('Conferir linha 1').isChecked(), false);
+  await page.getByLabel('Banco (3 dígitos)').fill('001'); await page.getByLabel('Conta', { exact: true }).fill('TESTE-1');
+  await page.getByLabel('Saldo final real (R$)').fill('200,00'); await page.getByLabel('Data do saldo final').fill('2026-12-02');
+  await page.getByRole('button', { name:'Salvar OFX conferido' }).click();
+  await page.getByText(/Revise e confirme data/).waitFor();
+  assert.equal(await page.evaluate(() => window.savedOfx), undefined);
+  await page.getByLabel('Conferir linha 1').check();
+  await page.getByRole('button', { name:'Salvar OFX conferido' }).click();
+  await page.getByText('OFX salvo no local escolhido.', { exact: true }).waitFor();
+  const ofx = await page.evaluate(() => window.savedOfx);
+  assert.match(ofx, /<TRNAMT>123.45<\/TRNAMT>/);
+  assert.equal(await page.evaluate(text => new DOMParser().parseFromString(text,'application/xml').querySelector('parsererror') === null, ofx), true);
+  await page.getByRole('button', { name:'Salvar rascunho local' }).click();
+  await page.getByText(/Rascunho salvo no IndexedDB/).waitFor();
+  await page.reload(); await page.getByText('✅ Sistema configurado e pronto para uso!', { exact: true }).waitFor();
+  await page.getByRole('button', { name:'Carregar rascunho local' }).click();
+  await page.getByLabel('Histórico linha 1').waitFor(); assert.equal(await page.getByLabel('Conferir linha 1').isChecked(), false);
+  await page.getByLabel('Conferir linha 1').check();
+  await page.evaluate(() => { window.showSaveFilePicker = async () => { throw new DOMException('cancelled','AbortError'); }; window.savedOfx=undefined; });
+  await page.getByRole('button', { name:'Salvar OFX conferido' }).click();
+  await page.getByText('Seleção cancelada. Nenhum arquivo foi salvo.', { exact:true }).waitFor();
+  assert.equal(await page.evaluate(() => window.savedOfx), undefined);
+  await page.addInitScript(() => { window.failSetup = true; });
+  await page.reload(); await page.getByText('Falha de rede simulada.', { exact:true }).waitFor();
+  assert.equal(await page.getByRole('button', { name:'Selecionar PDF local' }).isDisabled(), true);
+  await page.evaluate(() => { window.failSetup = false; });
+  await page.getByRole('button', { name:'Tentar preparar novamente' }).click();
+  await page.getByText('✅ Sistema configurado e pronto para uso!', { exact: true }).waitFor();
+  await page.setViewportSize({ width:1200, height:900 });
+  await page.screenshot({ path:join(tmpdir(),'portal-bank-pdf-desktop.png'),fullPage:true });
+  await page.setViewportSize({ width:390, height:844 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  await page.screenshot({ path:join(tmpdir(),'portal-bank-pdf-mobile.png'),fullPage:true });
+  console.log('OK: PDF.js real com PDF sintético, revisão obrigatória, OFX XML, gravação/releitura em perfil isolado, cancelamento do seletor, falha/retry e layout móvel. OCR simulado neste teste de interface.');
+  await context.close();
+} finally { await browser.close(); }

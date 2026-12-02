@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { NavLink, useParams } from 'react-router-dom';
 import { ArrowLeftRight, FileInput, FileOutput, PenLine, Plus } from 'lucide-react';
 
@@ -9,6 +9,7 @@ const links = [
 ];
 type DraftEntry = { id: string; date: string; description: string; document: string; type: string; cents: number };
 const money = (cents: number) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const BankPdfConverter = lazy(() => import('@/components/banking/BankPdfConverter'));
 
 export default function BankMovements() {
   const { section } = useParams();
@@ -47,6 +48,6 @@ export default function BankMovements() {
       <section className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/70"><div className="overflow-x-auto"><table className="bk-table min-w-[650px]"><thead><tr><th>Data</th><th>Histórico</th><th>Documento</th><th>Tipo</th><th>Valor</th></tr></thead><tbody>{entries.length ? entries.map((entry) => <tr key={entry.id}><td>{entry.date.split('-').reverse().join('/')}</td><td>{entry.description}</td><td>{entry.document || '—'}</td><td>{entry.type === 'entrada' ? 'Entrada' : 'Saída'}</td><td>{money(entry.cents)}</td></tr>) : <tr><td colSpan={5} className="py-10 text-center text-slate-500">Nenhuma movimentação digitada.</td></tr>}</tbody></table></div></section>
     </>}
     {section === 'leitura' && <section className="space-y-3 rounded-xl border border-slate-700 bg-slate-900/70 p-5"><h2 className="font-semibold text-white">Leitura de extrato</h2><span className="inline-flex rounded-full bg-amber-300 px-3 py-1 text-xs font-semibold text-slate-950">Aguardando definição do formato</span><p className="text-sm text-slate-400">Esta opção está preparada no menu. A leitura será configurada após a definição dos arquivos e layouts de extrato que serão utilizados.</p></section>}
-    {section === 'pdf-ofx' && <section className="space-y-3 rounded-xl border border-slate-700 bg-slate-900/70 p-5"><h2 className="font-semibold text-white">Converter extrato PDF para OFX</h2><span className="inline-flex rounded-full bg-amber-300 px-3 py-1 text-xs font-semibold text-slate-950">Aguardando regras de conversão</span><p className="text-sm text-slate-400">A opção está reservada. A conversão será implementada conforme os modelos de PDF e as orientações que você fornecer.</p><button disabled className="bk-button cursor-not-allowed opacity-40"><FileOutput size={17} />Converter PDF para OFX</button></section>}
+    {section === 'pdf-ofx' && <Suspense fallback={<p role="status" className="text-sm text-sky-300">Carregando ferramentas locais de PDF...</p>}><BankPdfConverter /></Suspense>}
   </div>;
 }

@@ -17,6 +17,8 @@ const bundle = await build({ stdin: { contents: `
   </Routes></MemoryRouter>);
 `, resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, write: false, format: 'iife', jsx: 'automatic', plugins: [{ name: 'isolated-bk-context', setup(build) {
   build.onResolve({ filter: /^@\/context\/BKContext$/ }, () => ({ path: 'mock-context', namespace: 'isolated-test' }));
+  build.onResolve({ filter: /^@\/components\/banking\/BankPdfConverter$/ }, () => ({ path: 'mock-pdf-converter', namespace: 'pdf-test' }));
+  build.onLoad({ filter: /.*/, namespace: 'pdf-test' }, () => ({ contents: `import React from 'react'; export default function Converter() { return React.createElement('p',null,'Conversor isolado: testado em bank-pdf-ui.check.mjs'); }`, resolveDir: process.cwd() }));
   build.onLoad({ filter: /.*/, namespace: 'isolated-test' }, () => ({ contents: `export const useBK = () => ({
     folderName:'Pasta de teste fictícia', autoSyncMinutes:5, storageReady:true, storageBusy:false,
     config:{ remessa:[], exportacao:['7501','7504'], 'venda-interna':[], devolucao:[] }, documents:[], deadlineDays:180, warningDays:30,
@@ -56,7 +58,7 @@ try {
   await manual.getByRole('link', { name: 'Leitura de extrato', exact: true }).click();
   await manual.getByText('Aguardando definição do formato', { exact: true }).waitFor();
   await manual.getByRole('link', { name: 'PDF para OFX', exact: true }).click();
-  assert.equal(await manual.getByRole('button', { name: 'Converter PDF para OFX' }).isDisabled(), true);
-  console.log('OK: armazenamento separado e mesmos comandos; CFOP sem armazenamento; rascunho manual; leitura e conversão sinalizadas como pendentes. Nenhum banco real ou serviço externo foi acessado.');
+  await manual.getByText('Conversor isolado: testado em bank-pdf-ui.check.mjs', { exact: true }).waitFor();
+  console.log('OK: armazenamento separado e mesmos comandos; CFOP sem armazenamento; rascunho manual; leitura pendente e rota do conversor. Nenhum banco real ou serviço externo foi acessado.');
   await context.close();
 } finally { await browser.close(); }
