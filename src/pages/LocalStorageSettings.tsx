@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Database, Download, FolderOpen, RefreshCw, Upload } from 'lucide-react';
 import { useBK } from '@/context/BKContext';
+import CloudStorage from '@/components/cloud/CloudStorage';
 
 export default function LocalStorageSettings() {
   const { folderName, autoSyncMinutes, lastSync, storageReady, storageBusy, storageError,
@@ -33,6 +34,7 @@ export default function LocalStorageSettings() {
       {storageError && <p className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">{storageError}</p>}
       <p className="mt-4 text-xs leading-relaxed text-slate-500">Para usar em outro computador, copie a pasta com o arquivo <strong>bk-documentos.json</strong>, abra esta página no Chrome ou Edge e clique em “Escolher pasta do BK”. O arquivo será carregado para o IndexedDB daquele navegador.</p>
     </section>
+    <CloudStorage/>
     {message && <div role="status" className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm text-sky-100">{message}</div>}
   </div>;
 }

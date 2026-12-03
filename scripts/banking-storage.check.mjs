@@ -17,6 +17,8 @@ const bundle = await build({ stdin: { contents: `
   </Routes></MemoryRouter>);
 `, resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, write: false, format: 'iife', jsx: 'automatic', plugins: [{ name: 'isolated-bk-context', setup(build) {
   build.onResolve({ filter: /^@\/context\/BKContext$/ }, () => ({ path: 'mock-context', namespace: 'isolated-test' }));
+  build.onResolve({ filter: /^@\/components\/cloud\/CloudStorage$/ }, () => ({ path:'mock-cloud-storage',namespace:'cloud-test' }));
+  build.onLoad({filter:/.*/,namespace:'cloud-test'},()=>({contents:`export default function CloudStorage(){return null;}`}));
   build.onResolve({ filter: /^@\/components\/banking\/BankPdfConverter$/ }, () => ({ path: 'mock-pdf-converter', namespace: 'pdf-test' }));
   build.onLoad({ filter: /.*/, namespace: 'pdf-test' }, () => ({ contents: `import React from 'react'; export default function Converter() { return React.createElement('p',null,'Conversor isolado: testado em bank-pdf-ui.check.mjs'); }`, resolveDir: process.cwd() }));
   build.onLoad({ filter: /.*/, namespace: 'isolated-test' }, () => ({ contents: `export const useBK = () => ({

@@ -2,7 +2,7 @@
 
 Sistema web para processamento, visualizacao e alteracao de notas fiscais eletronicas brasileiras (NFCom, NF-e, NFC-e, NFS-e).
 
-**Funciona 100% no navegador** - seus dados XML nunca saem do seu computador.
+**Modo local por padrão:** XMLs e PDFs originais são processados e mantidos no computador. A opção Banco em nuvem pode enviar somente dados estruturados selecionados do BK, mediante autenticação, aprovação e confirmação. [Implementação, testes e configuração pendente de produção](docs/banco-em-nuvem.md).
 
 ---
 
@@ -32,9 +32,11 @@ uma pasta para manter o espelho portatil `bk-documentos.json`, sincronizar XMLs
 novos e transportar a base para outro computador. A pesquisa automatica ocorre
 enquanto a pagina estiver aberta e autorizada no Chrome ou Edge.
 
-> Esta distribuicao e estatica (GitHub Pages) e nao possui banco multiusuario.
-> O estado BK foi isolado em `BKContext` para permitir a troca futura por uma
-> API do sistema Fechamento sem alterar o parser nem as telas.
+> O frontend continua estático. Banco em nuvem usa uma API Node separada, preparada
+> para Render Web Service, com um projeto Neon por contratante aprovada. Sem API
+> configurada, o modo local permanece funcionando. A implantação real requer
+> aprovação do responsável; as migrações e a criação de recursos não são executadas
+> pelo build. Consulte [o guia de produção](docs/banco-em-nuvem.md).
 
 ---
 

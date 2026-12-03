@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 
 export default defineConfig({
-  base: '/Alterar_NOTA/',
+  base: process.env.PORTAL_BASE_PATH || '/Alterar_NOTA/',
   plugins: [react()],
   worker: { format: 'es' },
   server: {

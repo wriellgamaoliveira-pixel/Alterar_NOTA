@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { classifyCFOP, parseBKXml } from '@/parsers/bkParser';
 import { prepareCompanySave } from '@/services/companyData';
+import {localCloudPreview,localFingerprint} from '@/services/cloud/localMerge';
 import {
   ensureDirectoryPermission,
   listChangedXmlFiles,
@@ -41,6 +42,7 @@ interface BKContextValue extends BKStoredState {
   importPortableBackup: () => Promise<string>;
   setAutoSyncMinutes: (minutes: number) => void;
   loadDocumentXmlFiles: (ids?: string[]) => Promise<Array<{ id: string; name: string; content: string }>>;
+  applyCloudDocuments: (fingerprint:string,documents:BKDocument[])=>Promise<string>;
 }
 
 const BKContext = createContext<BKContextValue | undefined>(undefined);
@@ -290,6 +292,19 @@ export function BKProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loadDocumentXmlFiles = useCallback<BKContextValue['loadDocumentXmlFiles']>((ids) => loadStoredDocumentXmls(ids), []);
+  const applyCloudDocuments = useCallback<BKContextValue['applyCloudDocuments']>(async(fingerprint,incoming)=>{
+    const current=stateRef.current;
+    if(localFingerprint(current.documents)!==fingerprint)throw new Error('A base local mudou desde a prévia. Consulte a nuvem novamente.');
+    const result=localCloudPreview(current.documents,incoming);
+    const next={...current,documents:result.documents.map(document=>current.documents.some(saved=>saved.id===document.id)?document:{...document,unitId:current.units.find(unit=>unit.cnpj===document.issuerTaxId)?.id||'',category:classifyCFOP(document.cfops,current.config)})};
+    setStorageBusy(true);
+    try {
+      await saveIndexedState(next);
+      if(stateRef.current!==current){await saveIndexedState(stateRef.current);throw new Error('Houve alteração local durante a gravação. Gere uma nova prévia.');}
+      setState(next);stateRef.current=next;
+      return `Importação local confirmada: ${result.counts.new} nova(s), ${result.counts.history} histórico(s); ${result.counts.conflict} conflito(s) preservados.`;
+    }finally{setStorageBusy(false);}
+  },[]);
 
   useEffect(() => {
     if (!storageReady || !state.folderName) return;
@@ -298,8 +313,8 @@ export function BKProvider({ children }: { children: React.ReactNode }) {
     return () => { window.clearTimeout(initialSync); window.clearInterval(timer); };
   }, [state.autoSyncMinutes, state.folderName, storageReady, syncStorageFolder]);
 
-  const value = useMemo(() => ({ ...state, storageReady, storageBusy, storageError, saveConfigAndReclassify, importBatch, saveDocument, saveUnit, deleteDocuments, selectStorageFolder, syncStorageFolder, exportPortableBackup, importPortableBackup, setAutoSyncMinutes, loadDocumentXmlFiles }),
-    [state, storageReady, storageBusy, storageError, saveConfigAndReclassify, importBatch, saveDocument, saveUnit, deleteDocuments, selectStorageFolder, syncStorageFolder, exportPortableBackup, importPortableBackup, setAutoSyncMinutes, loadDocumentXmlFiles]);
+  const value = useMemo(() => ({ ...state, storageReady, storageBusy, storageError, saveConfigAndReclassify, importBatch, saveDocument, saveUnit, deleteDocuments, selectStorageFolder, syncStorageFolder, exportPortableBackup, importPortableBackup, setAutoSyncMinutes, loadDocumentXmlFiles,applyCloudDocuments }),
+    [state, storageReady, storageBusy, storageError, saveConfigAndReclassify, importBatch, saveDocument, saveUnit, deleteDocuments, selectStorageFolder, syncStorageFolder, exportPortableBackup, importPortableBackup, setAutoSyncMinutes, loadDocumentXmlFiles,applyCloudDocuments]);
   return <BKContext.Provider value={value}>{storageReady ? children : <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-300">Abrindo a base central de documentos…</div>}</BKContext.Provider>;
 }
 

@@ -21,6 +21,7 @@ import AccessGate from '@/components/shared/AccessGate';
 import LocalStorageSettings from '@/pages/LocalStorageSettings';
 import BankMovements from '@/pages/BankMovements';
 import CompanySettings from '@/pages/CompanySettings';
+import CloudAdmin from '@/pages/CloudAdmin';
 
 function App() {
   return (
@@ -34,6 +35,7 @@ function App() {
             <Route path="/solicitar-acesso" element={<SolicitarAcesso />} />
             <Route path="/armazenamento" element={<LocalStorageSettings />} />
             <Route path="/configuracao/empresas" element={<CompanySettings />} />
+            <Route path="/admin/nuvem" element={<CloudAdmin />} />
             <Route path="/movimentacoes-bancarias" element={<Navigate to="/movimentacoes-bancarias/manual" replace />} />
             <Route path="/movimentacoes-bancarias/:section" element={<BankMovements />} />
             <Route path="/nota-unica" element={<NotaUnica />} />
