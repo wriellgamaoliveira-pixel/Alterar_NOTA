@@ -33,7 +33,7 @@ export function parseNFCOM(xmlContent: string): NotaFiscal {
       ncm: getTextContent(prod, 'NCM'),
       cest: getTextContent(prod, 'CEST'),
       cfop: getTextContent(prod, 'CFOP'),
-      cClass: getTextContent(prod, 'cClass') || getTextContent(prod, 'xPed') || 'SEM_CLASS',
+      cClass: getTextContent(prod, 'cClass').trim() || 'SEM_CLASS',
       unidade: getTextContent(prod, 'uCom'),
       quantidade: getNumberContent(prod, 'qCom'),
       valorUnitario: getNumberContent(prod, 'vUnCom'),

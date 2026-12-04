@@ -4,7 +4,7 @@ import { processZipFile } from '@/parsers/zipProcessor';
 import UploadDropzone from '@/components/shared/UploadDropzone';
 import ProgressBar from '@/components/shared/ProgressBar';
 import KpiCard from '@/components/shared/KpiCard';
-import type { NotaFiscal, CClassSummary, ItemRelatorio } from '@/types/fiscal';
+import type { NotaFiscal, CClassSummary, ItemRelatorio, FiscalModule, Produto } from '@/types/fiscal';
 import {
   FolderOpen,
   ShoppingCart,
@@ -36,7 +36,16 @@ function classificationForCFOP(cfop: string, config: BKCFOPConfig) {
 
 export default function ResumoCClass() {
   const { activeModule } = useModule();
+  return <ResumoCClassReport key={activeModule} activeModule={activeModule} />;
+}
+
+function ResumoCClassReport({ activeModule }: { activeModule: FiscalModule }) {
   const { documents, config } = useBK();
+  const isNFCom = activeModule === 'nfcom';
+  const reportTitle = isNFCom ? 'Relatório por cClass da NFCom' : 'Relatório por classificação CFOP';
+  const classifyItem = useCallback((product: Produto) =>
+    isNFCom ? product.cClass : classificationForCFOP(product.cfop, config),
+  [isNFCom, config]);
   const [uploadedNotas, setUploadedNotas] = useState<NotaFiscal[]>([]);
   const [centralNotas, setCentralNotas] = useState<NotaFiscal[]>([]);
   const [dateFrom, setDateFrom] = useState(initialPeriod); const [dateTo, setDateTo] = useState(finalPeriod); const [limit, setLimit] = useState(100);
@@ -74,7 +83,7 @@ export default function ResumoCClass() {
       nota.produtos.forEach(prod => {
         totalValor += prod.valorTotal;
         totalItens++;
-        const cClass = classificationForCFOP(prod.cfop, config);
+        const cClass = classifyItem(prod);
         if (!map.has(cClass)) {
           map.set(cClass, { cClass, descricao: getCClassDesc(cClass), quantidade: 0, valorTotal: 0, percentual: 0, cfops: new Map() });
         }
@@ -97,7 +106,7 @@ export default function ResumoCClass() {
     });
 
     return { list: Array.from(map.values()), totalValor, totalItens };
-  }, [notas, config]);
+  }, [notas, classifyItem]);
 
   const itensList = useMemo<ItemRelatorio[]>(() => {
     const items: ItemRelatorio[] = [];
@@ -109,7 +118,7 @@ export default function ResumoCClass() {
           emitente: nota.emitente.nome,
           produto: prod.nome,
           ncm: prod.ncm,
-          cClass: classificationForCFOP(prod.cfop, config),
+          cClass: classifyItem(prod),
           cfop: prod.cfop,
           valor: prod.valorTotal,
           icms: prod.icms.valor,
@@ -120,7 +129,7 @@ export default function ResumoCClass() {
       });
     });
     return items;
-  }, [notas, config]);
+  }, [notas, classifyItem]);
 
   const chartData = useMemo(() => {
     return [...cClassData.list]
@@ -184,7 +193,7 @@ export default function ResumoCClass() {
     return (
       <div className="mx-auto max-w-[1200px] px-6 py-8">
         <div className="mb-6">
-          <h1 className="text-2xl font-bold text-[#f1f5f9]">Relatório por classificação CFOP</h1>
+          <h1 className="text-2xl font-bold text-[#f1f5f9]">{reportTitle}</h1>
           <p className="text-sm text-[#94a3b8]">A base central ainda não possui notas deste módulo.</p>
         </div>
         <div className="mb-5 grid gap-3 rounded-xl border border-sky-500/30 bg-[#1e293b] p-4 sm:grid-cols-[180px_180px_180px_auto]"><label className="text-xs text-[#94a3b8]">Data inicial<input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white" /></label><label className="text-xs text-[#94a3b8]">Data final<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white" /></label><label className="text-xs text-[#94a3b8]">Quantidade na tela<select value={limit} onChange={(event) => setLimit(Number(event.target.value))} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white">{[10,20,50,100,200,500,1000,2000,5000].map((value) => <option key={value}>{value}</option>)}</select></label><button onClick={() => setCentralNotas(bkDocumentsToNotas(documents.filter((item) => { const issueDay = item.issueDate.slice(0, 10); return activeModule === 'nfe' && (!dateFrom || issueDay >= dateFrom) && (!dateTo || issueDay <= dateTo); }).slice(0, limit)))} className="self-end rounded-lg bg-[#38bdf8] px-4 py-2 font-semibold text-[#0f172a]">Buscar no banco de dados</button></div>
@@ -211,7 +220,7 @@ export default function ResumoCClass() {
     <div className="mx-auto max-w-[1400px] px-6 py-8">
       <div className="mb-6 flex items-center justify-between print:hidden">
         <div>
-          <h1 className="text-2xl font-bold text-[#f1f5f9]">Relatório por classificação CFOP</h1>
+          <h1 className="text-2xl font-bold text-[#f1f5f9]">{reportTitle}</h1>
           <p className="text-sm text-[#94a3b8]">{notas.length} notas da {centralNotas.length ? 'base central' : 'importação avulsa'}</p>
         </div>
         <div className="flex gap-2">
@@ -233,7 +242,7 @@ export default function ResumoCClass() {
       </div>
 
       <div className="mb-6 rounded-xl border border-[#334155] bg-[#1e293b] p-5 print:hidden">
-        <h3 className="mb-4 text-sm font-semibold text-[#f1f5f9]">Top 12 classificações CFOP por valor</h3>
+        <h3 className="mb-4 text-sm font-semibold text-[#f1f5f9]">{isNFCom ? 'Top 12 códigos cClass por valor' : 'Top 12 classificações CFOP por valor'}</h3>
         <ResponsiveContainer width="100%" height={300}>
           <BarChart data={chartData} layout="vertical" margin={{ left: 20 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
@@ -253,7 +262,7 @@ export default function ResumoCClass() {
       </div>
 
       <div className="mb-6 rounded-xl border border-[#334155] bg-[#1e293b] p-5">
-        <h3 className="mb-4 text-sm font-semibold text-[#f1f5f9]">Resumo por classificação da Configuração CFOP</h3>
+        <h3 className="mb-4 text-sm font-semibold text-[#f1f5f9]">{isNFCom ? 'Resumo por cClass do XML' : 'Resumo por classificação da Configuração CFOP'}</h3>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
