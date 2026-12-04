@@ -22,6 +22,7 @@ import Papa from 'papaparse';
 import { saveAs } from 'file-saver';
 import { useBK } from '@/context/BKContext';
 import { bkDocumentsToNotas } from '@/services/bkFiscalAdapter';
+import { describeNFComCClass } from '@/services/nfcomCClassDescriptions';
 import { CATEGORY_LABELS, type BKCategory, type BKCFOPConfig } from '@/types/bk';
 
 const today = new Date();
@@ -85,7 +86,14 @@ function ResumoCClassReport({ activeModule }: { activeModule: FiscalModule }) {
         totalItens++;
         const cClass = classifyItem(prod);
         if (!map.has(cClass)) {
-          map.set(cClass, { cClass, descricao: getCClassDesc(cClass), quantidade: 0, valorTotal: 0, percentual: 0, cfops: new Map() });
+          map.set(cClass, {
+            cClass,
+            descricao: isNFCom ? describeNFComCClass(cClass) : getCClassDesc(cClass),
+            quantidade: 0,
+            valorTotal: 0,
+            percentual: 0,
+            cfops: new Map(),
+          });
         }
         const item = map.get(cClass)!;
         item.quantidade++;
@@ -106,7 +114,7 @@ function ResumoCClassReport({ activeModule }: { activeModule: FiscalModule }) {
     });
 
     return { list: Array.from(map.values()), totalValor, totalItens };
-  }, [notas, classifyItem]);
+  }, [notas, classifyItem, isNFCom]);
 
   const itensList = useMemo<ItemRelatorio[]>(() => {
     const items: ItemRelatorio[] = [];
