@@ -99,7 +99,7 @@ function ResumoCClassReport({ activeModule }: { activeModule: FiscalModule }) {
         item.quantidade++;
         item.valorTotal += prod.valorTotal;
 
-        const cfop = prod.cfop || '0000';
+        const cfop = prod.cfop.trim();
         if (!item.cfops.has(cfop)) {
           item.cfops.set(cfop, { cfop, quantidade: 0, valorTotal: 0, notas: new Map() });
         }
@@ -310,7 +310,7 @@ function ResumoCClassReport({ activeModule }: { activeModule: FiscalModule }) {
                           <tbody>
                             {Array.from(item.cfops.values()).sort((a, b) => b.valorTotal - a.valorTotal).map(cfop => (
                               <tr key={cfop.cfop} className="border-b border-[#334155]/30">
-                                <td className="py-1 font-mono text-[#f59e0b]">{cfop.cfop}</td>
+                                <td className="py-1 font-mono text-[#f59e0b]">{cfop.cfop || 'Sem CFOP'}</td>
                                 <td className="py-1 text-right text-[#f1f5f9]">{cfop.quantidade}</td>
                                 <td className="py-1 text-right text-[#f1f5f9]">{formatCurrency(cfop.valorTotal)}</td>
                               </tr>
