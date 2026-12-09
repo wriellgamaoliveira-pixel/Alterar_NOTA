@@ -2,7 +2,7 @@ import type { Emitente, Destinatario, Totais, Duplicata } from '@/types/fiscal';
 
 export function getTextContent(el: Element | null, tag: string): string {
   if (!el) return '';
-  const child = el.getElementsByTagName(tag)[0];
+  const child = el.getElementsByTagNameNS('*', tag)[0];
   return child ? child.textContent || '' : '';
 }
 
@@ -35,7 +35,7 @@ export function parseDestinatario(el: Element): Destinatario {
 }
 
 export function parseTotais(el: Element): Totais {
-  const icmsTot = el.getElementsByTagName('ICMSTot')[0];
+  const icmsTot = el.getElementsByTagNameNS('*', 'ICMSTot')[0];
   if (!icmsTot) {
     return {
       baseCalcICMS: 0, valorICMS: 0, baseCalcICMSST: 0, valorICMSST: 0,
@@ -63,7 +63,7 @@ export function parseTotais(el: Element): Totais {
 
 export function parseDuplicatas(el: Element): Duplicata[] {
   const dups: Duplicata[] = [];
-  const dupElements = el.getElementsByTagName('dup');
+  const dupElements = el.getElementsByTagNameNS('*', 'dup');
   for (let i = 0; i < dupElements.length; i++) {
     dups.push({
       numero: getTextContent(dupElements[i], 'nDup'),

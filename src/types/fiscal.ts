@@ -101,6 +101,17 @@ export interface NotaFiscal {
   tipoOperacao: string;
   naturezaOperacao: string;
   xmlContent?: string;
+  servico?: {
+    codigoMunicipal?: string;
+    valorISS?: number;
+  };
+  comunicacao?: {
+    assinante: string;
+    contrato: string;
+    competencia: string;
+    vencimento: string;
+    tipoFaturamento: string;
+  };
 }
 
 export interface Totais {

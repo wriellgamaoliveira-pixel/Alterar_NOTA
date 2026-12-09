@@ -1,3 +1,4 @@
+import MixedFiscalReport from '@/components/shared/MixedFiscalReport';
 import ReportHeading from '@/components/shared/ReportHeading';
 import { useState, useCallback, useMemo } from 'react';
 import { useModule } from '@/context/ModuleContext';
@@ -60,21 +61,30 @@ function classificationForCFOP(cfop: string, config: BKCFOPConfig) {
 }
 
 export default function ResumoCClass() {
-  const { activeModule } = useModule();
+  const { activeModule, allReportModules } = useModule();
+  if (allReportModules) return <MixedFiscalReport path="/resumo-cclass" render={(module, batch) =>
+    <ResumoCClassReport activeModule={module} batch={batch} />} />;
   return <ResumoCClassReport key={activeModule} activeModule={activeModule} />;
 }
 
-function ResumoCClassReport({ activeModule }: { activeModule: FiscalModule }) {
+function ResumoCClassReport({ activeModule, batch }: { activeModule: FiscalModule; batch?: NotaFiscal[] }) {
   const { documents, config } = useBK();
   const isNFCom = activeModule === 'nfcom';
-  const reportTitle = isNFCom ? 'Relatório por cClass da NFCom' : 'Relatório por classificação CFOP';
+  const isService = activeModule === 'nfse';
+  const reportTitle = isNFCom ? 'Relatório por cClass da NFCom'
+    : isService ? 'Classificação de serviços da NFS-e' : 'Relatório por classificação CFOP';
+  const classificationLabel = isNFCom ? 'cClass' : isService ? 'Item da lista de serviços' : 'Classificação';
+  const detailColumns = itemColumns
+    .filter(column => !((isNFCom || isService) && column.id === 'ncm') && !(isService && ['cfop', 'icms'].includes(column.id)))
+    .map(column => column.id === 'cClass' ? { ...column, label: classificationLabel, width: isService ? 200 : column.width }
+      : isService && column.id === 'produto' ? { ...column, label: 'Serviço' } : column);
   const classifyItem = useCallback((product: Produto) =>
-    isNFCom ? product.cClass : classificationForCFOP(product.cfop, config),
-  [isNFCom, config]);
+    isNFCom || isService ? product.cClass : classificationForCFOP(product.cfop, config),
+  [isNFCom, isService, config]);
   const [uploadedNotas, setUploadedNotas] = useState<NotaFiscal[]>([]);
   const [centralNotas, setCentralNotas] = useState<NotaFiscal[]>([]);
   const [dateFrom, setDateFrom] = useState(initialPeriod); const [dateTo, setDateTo] = useState(finalPeriod); const [limit, setLimit] = useState(100);
-  const notas = centralNotas.length ? centralNotas : uploadedNotas;
+  const notas = centralNotas.length ? centralNotas : batch ?? uploadedNotas;
   const [progress, setProgress] = useState<{ current: number; total: number; message: string; status: 'idle' | 'processing' | 'completed' | 'error' }>({ current: 0, total: 0, message: '', status: 'idle' });
   const [filter, setFilter] = useState('');
   const [chartSelection, setChartSelection] = useState<string[]>([]);
@@ -84,7 +94,7 @@ function ResumoCClassReport({ activeModule }: { activeModule: FiscalModule }) {
   }
 
   const handleFiles = useCallback(async (files: File[]) => {
-    const zipFile = files.find(f => f.name.endsWith('.zip'));
+    const zipFile = files.find(file => /\.zip$/i.test(file.name));
     if (!zipFile) {
       setProgress({ current: 0, total: 0, message: 'Selecione um arquivo ZIP', status: 'idle' });
       return;
@@ -96,7 +106,7 @@ function ResumoCClassReport({ activeModule }: { activeModule: FiscalModule }) {
         setProgress({ current, total, message, status: 'idle' });
       });
       setUploadedNotas(result.notas);
-      setProgress({ current: result.processedFiles, total: result.totalFiles, message: 'Concluido!', status: 'completed' as const });
+      setProgress({ current: result.processedFiles, total: result.totalFiles, message: result.errors.length ? result.errors[0] : 'Leitura concluída.', status: result.processedFiles ? 'completed' : 'error' });
     } catch (err) {
       setProgress({ current: 0, total: 0, message: (err as Error).message, status: 'idle' });
     }
@@ -115,7 +125,7 @@ function ResumoCClassReport({ activeModule }: { activeModule: FiscalModule }) {
         if (!map.has(cClass)) {
           map.set(cClass, {
             cClass,
-            descricao: isNFCom ? describeNFComCClass(cClass) : getCClassDesc(cClass),
+            descricao: isNFCom ? describeNFComCClass(cClass) : isService && cClass !== 'SEM_CLASS' ? 'Item informado na NFS-e' : getCClassDesc(cClass),
             quantidade: 0,
             valorTotal: 0,
             percentual: 0,
@@ -141,7 +151,7 @@ function ResumoCClassReport({ activeModule }: { activeModule: FiscalModule }) {
     });
 
     return { list: Array.from(map.values()), totalValor, totalItens };
-  }, [notas, classifyItem, isNFCom]);
+  }, [notas, classifyItem, isNFCom, isService]);
 
   const itensList = useMemo<ReportItem[]>(() => {
     const items: ReportItem[] = [];
@@ -204,21 +214,21 @@ function ResumoCClassReport({ activeModule }: { activeModule: FiscalModule }) {
       <div className="mx-auto max-w-[1200px] px-6 py-8">
         <div className="mb-6">
           <ReportHeading title={<> {reportTitle} </>}>
-            <p className="text-sm text-[#94a3b8]">A base central ainda não possui notas deste módulo.</p></ReportHeading>
+            <p className="text-sm text-[#94a3b8]">{activeModule === 'nfe' ? 'Consulte a base BK ou leia os XMLs de NF-e.' : 'Nenhum XML deste tipo carregado.'}</p></ReportHeading>
         </div>
-        <details open className="portal-grid-panel"><summary>Filtros da consulta</summary><div className="mb-5 grid gap-3 rounded-xl border border-sky-500/30 bg-[#1e293b] p-4 sm:grid-cols-[180px_180px_180px_auto]"><label className="text-xs text-[#94a3b8]">Data inicial<input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white" /></label><label className="text-xs text-[#94a3b8]">Data final<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white" /></label><label className="text-xs text-[#94a3b8]">Quantidade na tela<select value={limit} onChange={(event) => setLimit(Number(event.target.value))} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white">{[10,20,50,100,200,500,1000,2000,5000].map((value) => <option key={value}>{value}</option>)}</select></label><button onClick={() => setCentralNotas(bkDocumentsToNotas(documents.filter((item) => { const issueDay = item.issueDate.slice(0, 10); return activeModule === 'nfe' && (!dateFrom || issueDay >= dateFrom) && (!dateTo || issueDay <= dateTo); }).slice(0, limit)))} className="self-end rounded-lg bg-[#38bdf8] px-4 py-2 font-semibold text-[#0f172a]">Buscar no banco de dados</button></div></details>
-        <UploadDropzone
+        {activeModule === 'nfe' && <details open className="portal-grid-panel"><summary>Filtros da consulta</summary><div className="mb-5 grid gap-3 rounded-xl border border-sky-500/30 bg-[#1e293b] p-4 sm:grid-cols-[180px_180px_180px_auto]"><label className="text-xs text-[#94a3b8]">Data inicial<input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white" /></label><label className="text-xs text-[#94a3b8]">Data final<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white" /></label><label className="text-xs text-[#94a3b8]">Quantidade na tela<select value={limit} onChange={(event) => setLimit(Number(event.target.value))} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white">{[10,20,50,100,200,500,1000,2000,5000].map((value) => <option key={value}>{value}</option>)}</select></label><button onClick={() => setCentralNotas(bkDocumentsToNotas(documents.filter((item) => { const issueDay = item.issueDate.slice(0, 10); return activeModule === 'nfe' && (!dateFrom || issueDay >= dateFrom) && (!dateTo || issueDay <= dateTo); }).slice(0, limit)))} className="self-end rounded-lg bg-[#38bdf8] px-4 py-2 font-semibold text-[#0f172a]">Buscar no banco de dados</button></div></details>}
+        {!batch && <UploadDropzone
           onFilesSelected={handleFiles}
           accept=".zip"
           label="Arraste um arquivo ZIP com XMLs aqui"
           sublabel="Aceita apenas arquivos ZIP contendo XMLs fiscais"
-        />
-        {progress.total > 0 && (
+        />}
+        {(progress.total > 0 || progress.message) && (
           <div className="mt-6">
             <ProgressBar
               progress={progress.total > 0 ? (progress.current / progress.total) * 100 : 0}
               message={progress.message}
-              status="processing"
+              status={progress.status === "error" ? "error" : "processing"}
             />
           </div>
         )}
@@ -240,7 +250,7 @@ function ResumoCClassReport({ activeModule }: { activeModule: FiscalModule }) {
           <button onClick={exportCSV} className="flex items-center gap-2 rounded-lg bg-[#38bdf8] px-4 py-2 text-sm font-medium text-[#0f172a] transition-colors hover:bg-[#0ea5e9]">
             <Download className="h-4 w-4" /> Export CSV
           </button>
-          <button onClick={() => { setCentralNotas([]); setUploadedNotas([]); setChartSelection([]); setProgress({ current: 0, total: 0, message: '', status: 'idle' }); }} className="flex items-center gap-2 rounded-lg border border-[#334155] bg-[#1e293b] px-4 py-2 text-sm text-[#f1f5f9] transition-colors hover:bg-[#334155]">Nova consulta</button>
+          {!batch && <button onClick={() => { setCentralNotas([]); setUploadedNotas([]); setChartSelection([]); setProgress({ current: 0, total: 0, message: '', status: 'idle' }); }} className="flex items-center gap-2 rounded-lg border border-[#334155] bg-[#1e293b] px-4 py-2 text-sm text-[#f1f5f9] transition-colors hover:bg-[#334155]">Nova consulta</button>}
         </div>
       </div>
 
@@ -250,7 +260,7 @@ function ResumoCClassReport({ activeModule }: { activeModule: FiscalModule }) {
       </div>
 
       <details open className="portal-grid-panel mb-6 print:hidden">
-        <summary>{isNFCom ? 'Top 12 códigos cClass por valor' : 'Top 12 classificações CFOP por valor'}</summary>
+        <summary>{isNFCom ? 'Top 12 códigos cClass por valor' : isService ? 'Top 12 códigos de serviço por valor' : 'Top 12 classificações CFOP por valor'}</summary>
         <div className="portal-grid-toolbar mb-2" aria-label="Filtrar classificações pelo gráfico">
           {chartData.map(item => <button key={item.fullName} type="button" aria-pressed={chartSelection.includes(item.fullName)} onClick={() => toggleClass(item.fullName)}>{item.fullName}</button>)}
           {chartSelection.length > 0 && <button type="button" onClick={() => setChartSelection([])}>Limpar seleção do gráfico</button>}
@@ -274,10 +284,10 @@ function ResumoCClassReport({ activeModule }: { activeModule: FiscalModule }) {
       </details>
 
       <details open className="portal-grid-panel mb-6">
-        <summary>{isNFCom ? 'Resumo por cClass do XML' : 'Resumo por classificação da Configuração CFOP'}</summary>
+        <summary>{isNFCom ? 'Resumo por cClass do XML' : isService ? 'Resumo por item da lista de serviços' : 'Resumo por classificação da Configuração CFOP'}</summary>
         <ReportGrid report={`cclass-${activeModule}-resumo`} title="Resumo por classificação"
-          rows={visibleSummary} columns={summaryColumns} rowKey={row => row.cClass}
-          details={row => <ReportGrid report={`cclass-${activeModule}-cfop`} title={`CFOP de ${row.cClass}`}
+          rows={visibleSummary} columns={summaryColumns.map(column => column.id === 'code' ? { ...column, label: classificationLabel, width: isService ? 200 : column.width } : column)} rowKey={row => row.cClass}
+          details={isService ? undefined : row => <ReportGrid report={`cclass-${activeModule}-cfop`} title={`CFOP de ${row.cClass}`}
             rows={[...row.cfops.values()].sort((a, b) => b.valorTotal - a.valorTotal)}
             columns={cfopColumns} rowKey={item => item.cfop} />} />
       </details>
@@ -285,12 +295,12 @@ function ResumoCClassReport({ activeModule }: { activeModule: FiscalModule }) {
       <details open className="portal-grid-panel">
         <summary>Itens ({filteredItems.length})</summary>
         <ReportGrid report={`cclass-${activeModule}-itens`} title="Itens por classificação" rows={filteredItems}
-          columns={itemColumns} rowKey={item => item.rowId}
+          columns={detailColumns} rowKey={item => item.rowId}
           toolbar={<label className="portal-grid-search"><Search size={14} />
-            <input type="search" aria-label="Filtrar itens" placeholder="Produto, NCM, CFOP..." value={filter} onChange={event => setFilter(event.target.value)} />
+            <input type="search" aria-label="Filtrar itens" placeholder={isService ? 'Serviço, código, prestador...' : isNFCom ? 'Item, cClass, CFOP...' : 'Produto, NCM, CFOP...'} value={filter} onChange={event => setFilter(event.target.value)} />
           </label>}
           details={item => <dl className="portal-grid-record">
-            {itemColumns.map(column => <div key={column.id}><dt>{column.label}</dt><dd>{column.kind === 'currency'
+            {detailColumns.map(column => <div key={column.id}><dt>{column.label}</dt><dd>{column.kind === 'currency'
               ? formatCurrency(Number(column.value(item))) : column.value(item) || '—'}</dd></div>)}
           </dl>} />
       </details>

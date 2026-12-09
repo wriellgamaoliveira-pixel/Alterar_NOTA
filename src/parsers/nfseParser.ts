@@ -1,15 +1,21 @@
 import type { NotaFiscal, Produto } from '@/types/fiscal';
-import { getTextContent, getNumberContent, parseEmitente, findElementNS } from './baseParser';
+import { getTextContent, getNumberContent, parseEmitente } from './baseParser';
+
+function element(parent: Document | Element | null, ...names: string[]) {
+  return Array.from(parent?.getElementsByTagName('*') ?? []).find(child => names.includes(child.localName)) ?? null;
+}
 
 export function parseNFSE(xmlContent: string): NotaFiscal {
   const parser = new DOMParser();
   const doc = parser.parseFromString(xmlContent, 'text/xml');
 
-  const infNfse = findElementNS(doc, 'InfNfse') || findElementNS(doc, 'infNfse');
-  const servico = findElementNS(doc, 'Servico') || findElementNS(doc, 'servico');
-  const prestador = findElementNS(doc, 'PrestadorServico') || findElementNS(doc, 'prestador');
-  const tomador = findElementNS(doc, 'TomadorServico') || findElementNS(doc, 'tomador');
-  const valores = servico ? (findElementNS(servico as unknown as Document, 'Valores') || servico) : null;
+  const infNfse = element(doc, 'InfNfse', 'infNfse');
+  const servico = element(infNfse, 'Servico', 'servico');
+  const prestador = element(infNfse, 'PrestadorServico', 'DadosPrestador', 'prestador');
+  const tomador = element(infNfse, 'TomadorServico', 'tomador');
+  const valores = element(servico, 'Valores') ?? servico;
+  const issText = (getTextContent(element(infNfse, 'ValoresNfse'), 'ValorIss') || getTextContent(valores, 'ValorIss')).trim();
+  const valorISS = /^\d+(\.\d+)?$/.test(issText) && Number.isFinite(Number(issText)) ? Number(issText) : undefined;
 
   const numero = getTextContent(infNfse, 'Numero');
   const chave = getTextContent(infNfse, 'CodigoVerificacao') || numero;
@@ -26,7 +32,7 @@ export function parseNFSE(xmlContent: string): NotaFiscal {
       ncm: '',
       cest: '',
       cfop: '',
-      cClass: 'SERVICO',
+      cClass: getTextContent(servico, 'ItemListaServico').trim() || 'SEM_CLASS',
       unidade: 'UN',
       quantidade: 1,
       valorUnitario: valorServ,
@@ -41,7 +47,10 @@ export function parseNFSE(xmlContent: string): NotaFiscal {
     });
   }
 
-  const emitente = prestador ? parseEmitente(prestador) : { cnpj: '', nome: '', ie: '', endereco: '', municipio: '', uf: '' };
+  const emitente = prestador ? { ...parseEmitente(prestador),
+    cnpj: getTextContent(prestador, 'Cnpj') || getTextContent(prestador, 'CNPJ'),
+    nome: getTextContent(prestador, 'RazaoSocial') || getTextContent(prestador, 'xNome'),
+  } : { cnpj: '', nome: '', ie: '', endereco: '', municipio: '', uf: '' };
 
   const destinatario = tomador ? {
     cnpj: getTextContent(tomador, 'Cnpj') || undefined,
@@ -82,6 +91,7 @@ export function parseNFSE(xmlContent: string): NotaFiscal {
     },
     tipoOperacao: 'Servico',
     naturezaOperacao: getTextContent(servico, 'ExigibilidadeISS') || 'Tributacao no Municipio',
+    servico: { codigoMunicipal: getTextContent(servico, 'CodigoTributacaoMunicipio').trim() || undefined, valorISS },
     xmlContent,
   };
 }

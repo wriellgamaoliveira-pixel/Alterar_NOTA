@@ -19,14 +19,14 @@ export function parseNFCOM(xmlContent: string): NotaFiscal {
 
   for (let i = 0; i < detElements.length; i++) {
     const det = detElements[i];
-    const prod = det.getElementsByTagName('prod')[0];
-    const imposto = det.getElementsByTagName('imposto')[0];
+    const prod = det.getElementsByTagNameNS('*', 'prod')[0];
+    const imposto = det.getElementsByTagNameNS('*', 'imposto')[0];
 
     if (!prod || !imposto) continue;
 
     const icmsEl = findICMS(imposto);
-    const pisEl = imposto.getElementsByTagName('PIS')[0];
-    const cofinsEl = imposto.getElementsByTagName('COFINS')[0];
+    const pisEl = imposto.getElementsByTagNameNS('*', 'PIS')[0];
+    const cofinsEl = imposto.getElementsByTagNameNS('*', 'COFINS')[0];
 
     produtos.push({
       nome: getTextContent(prod, 'xProd'),
@@ -68,33 +68,22 @@ export function parseNFCOM(xmlContent: string): NotaFiscal {
     });
   }
 
-  let totais = {
-    baseCalcICMS: 0, valorICMS: 0, baseCalcICMSST: 0, valorICMSST: 0,
-    valorProdutos: 0, valorFrete: 0, valorSeguro: 0, valorDesconto: 0,
-    valorII: 0, valorIPI: 0, valorPIS: 0, valorCOFINS: 0, valorOutras: 0, valorNota: 0,
+  const icmsTot = total?.getElementsByTagNameNS('*', 'ICMSTot')[0] ?? null;
+  const totais = {
+    baseCalcICMS: getNumberContent(icmsTot, 'vBC'),
+    valorICMS: getNumberContent(icmsTot, 'vICMS'),
+    baseCalcICMSST: getNumberContent(icmsTot, 'vBCST'),
+    valorICMSST: getNumberContent(icmsTot, 'vST'),
+    valorProdutos: getNumberContent(total, 'vProd'),
+    valorFrete: 0, valorSeguro: 0, valorII: 0, valorIPI: 0,
+    valorDesconto: getNumberContent(total, 'vDesc'),
+    valorPIS: getNumberContent(total, 'vPIS'),
+    valorCOFINS: getNumberContent(total, 'vCOFINS'),
+    valorOutras: getNumberContent(total, 'vOutro'),
+    valorNota: getNumberContent(total, 'vNF'),
   };
-
-  if (total) {
-    const icmsTot = total.getElementsByTagName('ICMSTot')[0];
-    if (icmsTot) {
-      totais = {
-        baseCalcICMS: getNumberContent(icmsTot, 'vBC'),
-        valorICMS: getNumberContent(icmsTot, 'vICMS'),
-        baseCalcICMSST: getNumberContent(icmsTot, 'vBCST'),
-        valorICMSST: getNumberContent(icmsTot, 'vST'),
-        valorProdutos: getNumberContent(icmsTot, 'vProd'),
-        valorFrete: getNumberContent(icmsTot, 'vFrete'),
-        valorSeguro: getNumberContent(icmsTot, 'vSeg'),
-        valorDesconto: getNumberContent(icmsTot, 'vDesc'),
-        valorII: getNumberContent(icmsTot, 'vII'),
-        valorIPI: getNumberContent(icmsTot, 'vIPI'),
-        valorPIS: getNumberContent(icmsTot, 'vPIS'),
-        valorCOFINS: getNumberContent(icmsTot, 'vCOFINS'),
-        valorOutras: getNumberContent(icmsTot, 'vOutro'),
-        valorNota: getNumberContent(icmsTot, 'vNF'),
-      };
-    }
-  }
+  const assinante = findElementNS(doc, 'assinante');
+  const fatura = findElementNS(doc, 'gFat');
 
   return {
     chave,
@@ -107,18 +96,25 @@ export function parseNFCOM(xmlContent: string): NotaFiscal {
     produtos,
     totais,
     infoAdicional: infAdic ? getTextContent(infAdic, 'infCpl') : undefined,
-    tipoOperacao: getTextContent(ide, 'tpNF') === '1' ? 'Saída' : 'Entrada',
-    naturezaOperacao: getTextContent(ide, 'natOp'),
+    tipoOperacao: getTextContent(ide, 'indNotaEntrada') === '1' ? 'Entrada' : 'Saída',
+    naturezaOperacao: '',
+    comunicacao: {
+      assinante: getTextContent(assinante, 'iCodAssinante'),
+      contrato: getTextContent(assinante, 'nContrato'),
+      competencia: getTextContent(fatura, 'CompetFat'),
+      vencimento: getTextContent(fatura, 'dVencFat'),
+      tipoFaturamento: getTextContent(ide, 'tpFat'),
+    },
     xmlContent,
   };
 }
 
 function findICMS(imposto: Element): Element | null {
-  const icms = imposto.getElementsByTagName('ICMS')[0];
+  const icms = imposto.getElementsByTagNameNS('*', 'ICMS')[0];
   if (!icms) return null;
   const children = icms.children;
   for (let i = 0; i < children.length; i++) {
-    if (children[i].tagName.includes('ICMS')) {
+    if (children[i].localName.startsWith('ICMS')) {
       return children[i];
     }
   }

@@ -1,3 +1,4 @@
+import MixedFiscalReport from '@/components/shared/MixedFiscalReport';
 import ReportHeading from '@/components/shared/ReportHeading';
 import ReportGrid from '@/components/shared/ReportGrid';
 import { useState, useCallback, useMemo } from 'react';
@@ -6,7 +7,7 @@ import { processZipFile } from '@/parsers/zipProcessor';
 import UploadDropzone from '@/components/shared/UploadDropzone';
 import ProgressBar from '@/components/shared/ProgressBar';
 import KpiCard from '@/components/shared/KpiCard';
-import type { NotaFiscal, ImpostoSummary, ImpostoRetido } from '@/types/fiscal';
+import type { FiscalModule, NotaFiscal, ImpostoSummary, ImpostoRetido } from '@/types/fiscal';
 import {
   Receipt,
   FolderOpen,
@@ -26,17 +27,23 @@ const initialPeriod = `${today.getFullYear()}-${String(today.getMonth() + 1).pad
 const finalPeriod = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate()).padStart(2, '0')}`;
 
 export default function ResumoImposto() {
-  const { activeModule } = useModule();
+  const { activeModule, allReportModules } = useModule();
+  if (allReportModules) return <MixedFiscalReport path="/resumo-imposto" render={(module, batch) =>
+    <ResumoImpostoReport activeModule={module} batch={batch} />} />;
+  return <ResumoImpostoReport key={activeModule} activeModule={activeModule} />;
+}
+
+function ResumoImpostoReport({ activeModule, batch }: { activeModule: FiscalModule; batch?: NotaFiscal[] }) {
   const { documents } = useBK();
   const [uploadedNotas, setUploadedNotas] = useState<NotaFiscal[]>([]);
   const [centralNotas, setCentralNotas] = useState<NotaFiscal[]>([]);
   const [dateFrom, setDateFrom] = useState(initialPeriod); const [dateTo, setDateTo] = useState(finalPeriod); const [limit, setLimit] = useState(100);
-  const notas = centralNotas.length ? centralNotas : uploadedNotas;
+  const notas = centralNotas.length ? centralNotas : batch ?? uploadedNotas;
   const [progress, setProgress] = useState<{ current: number; total: number; message: string; status: 'idle' | 'processing' | 'completed' | 'error' }>({ current: 0, total: 0, message: '', status: 'idle' });
   const [filter, setFilter] = useState('');
 
   const handleFiles = useCallback(async (files: File[]) => {
-    const zipFile = files.find(f => f.name.endsWith('.zip'));
+    const zipFile = files.find(file => /\.zip$/i.test(file.name));
     if (!zipFile) {
       setProgress({ current: 0, total: 0, message: 'Selecione um arquivo ZIP', status: 'idle' });
       return;
@@ -47,7 +54,7 @@ export default function ResumoImposto() {
         setProgress({ current, total, message, status: 'idle' });
       });
       setUploadedNotas(result.notas);
-      setProgress({ current: result.processedFiles, total: result.totalFiles, message: 'Concluido!', status: 'completed' as const });
+      setProgress({ current: result.processedFiles, total: result.totalFiles, message: result.errors.length ? result.errors[0] : 'Leitura concluída.', status: result.processedFiles ? 'completed' : 'error' });
     } catch (err) {
       setProgress({ current: 0, total: 0, message: (err as Error).message, status: 'idle' });
     }
@@ -149,17 +156,36 @@ export default function ResumoImposto() {
       <div className="mx-auto max-w-[1200px] px-6 py-8">
         <div className="mb-6">
           <ReportHeading title={<> Relatório por Imposto </>}>
-            <p className="text-sm text-[#94a3b8]">A base central ainda não possui notas deste módulo.</p></ReportHeading>
+            <p className="text-sm text-[#94a3b8]">{activeModule === 'nfe' ? 'Consulte a base BK ou leia os XMLs de NF-e.' : 'Nenhum XML deste tipo carregado.'}</p></ReportHeading>
         </div>
-        <div className="mb-5 grid gap-3 rounded-xl border border-sky-500/30 bg-[#1e293b] p-4 sm:grid-cols-[180px_180px_180px_auto]"><label className="text-xs text-[#94a3b8]">Data inicial<input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white" /></label><label className="text-xs text-[#94a3b8]">Data final<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white" /></label><label className="text-xs text-[#94a3b8]">Quantidade na tela<select value={limit} onChange={(event) => setLimit(Number(event.target.value))} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white">{[10,20,50,100,200,500,1000,2000,5000].map((value) => <option key={value}>{value}</option>)}</select></label><button onClick={() => setCentralNotas(bkDocumentsToNotas(documents.filter((item) => { const issueDay = item.issueDate.slice(0, 10); return activeModule === 'nfe' && (!dateFrom || issueDay >= dateFrom) && (!dateTo || issueDay <= dateTo); }).slice(0, limit)))} className="self-end rounded-lg bg-[#38bdf8] px-4 py-2 font-semibold text-[#0f172a]">Buscar no banco de dados</button></div>
-        <UploadDropzone onFilesSelected={handleFiles} accept=".zip" label="Arraste um ZIP com XMLs aqui" sublabel="XMLs fiscais compactados em ZIP" />
-        {progress.total > 0 && (
+        {activeModule === 'nfe' && <div className="mb-5 grid gap-3 rounded-xl border border-sky-500/30 bg-[#1e293b] p-4 sm:grid-cols-[180px_180px_180px_auto]"><label className="text-xs text-[#94a3b8]">Data inicial<input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white" /></label><label className="text-xs text-[#94a3b8]">Data final<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white" /></label><label className="text-xs text-[#94a3b8]">Quantidade na tela<select value={limit} onChange={(event) => setLimit(Number(event.target.value))} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white">{[10,20,50,100,200,500,1000,2000,5000].map((value) => <option key={value}>{value}</option>)}</select></label><button onClick={() => setCentralNotas(bkDocumentsToNotas(documents.filter((item) => { const issueDay = item.issueDate.slice(0, 10); return activeModule === 'nfe' && (!dateFrom || issueDay >= dateFrom) && (!dateTo || issueDay <= dateTo); }).slice(0, limit)))} className="self-end rounded-lg bg-[#38bdf8] px-4 py-2 font-semibold text-[#0f172a]">Buscar no banco de dados</button></div>}
+        {!batch && <UploadDropzone onFilesSelected={handleFiles} accept=".zip" label="Arraste um ZIP com XMLs aqui" sublabel="XMLs fiscais compactados em ZIP" />}
+        {(progress.total > 0 || progress.message) && (
           <div className="mt-6">
-            <ProgressBar progress={progress.total > 0 ? (progress.current / progress.total) * 100 : 0} message={progress.message} status="processing" />
+            <ProgressBar progress={progress.total > 0 ? (progress.current / progress.total) * 100 : 0} message={progress.message} status={progress.status === "error" ? "error" : "processing"} />
           </div>
         )}
       </div>
     );
+  }
+
+  if (activeModule === 'nfse') {
+    return <div className="mx-auto max-w-[1400px] px-6 py-8">
+      <ReportHeading title="Impostos da NFS-e"><p className="text-sm text-slate-400">ISS informado no XML da nota de serviço.</p></ReportHeading>
+      {!batch && <button type="button" className="bk-button-secondary my-4" onClick={() => setUploadedNotas([])}>Nova consulta</button>}
+      <details open className="portal-grid-panel mt-4"><summary>Serviços e ISS</summary>
+        <ReportGrid report="imposto-nfse" title="Serviços e ISS" rows={notas.map((nota, index) => ({ nota, index }))} rowKey={row => row.index}
+          columns={[
+            { id: 'numero', label: 'Número', value: row => row.nota.numero },
+            { id: 'prestador', label: 'Prestador', value: row => row.nota.emitente.nome, width: 220 },
+            { id: 'emissao', label: 'Emissão', value: row => row.nota.dataEmissao, kind: 'date' },
+            { id: 'servico', label: 'Item da lista de serviços', value: row => row.nota.produtos[0]?.cClass === 'SEM_CLASS' ? '' : row.nota.produtos[0]?.cClass, width: 205 },
+            { id: 'municipal', label: 'Código de tributação municipal', value: row => row.nota.servico?.codigoMunicipal, width: 210 },
+            { id: 'valor', label: 'Valor do serviço', value: row => row.nota.totais.valorProdutos, kind: 'currency', aggregate: 'sum', width: 175 },
+            { id: 'iss', label: 'ISS informado', value: row => row.nota.servico?.valorISS, kind: 'currency', aggregate: 'sum', width: 175 },
+          ]} />
+      </details>
+    </div>;
   }
 
   return (
@@ -176,7 +202,7 @@ export default function ResumoImposto() {
           <button onClick={exportCSV} className="flex items-center gap-2 rounded-lg bg-[#38bdf8] px-4 py-2 text-sm font-medium text-[#0f172a] hover:bg-[#0ea5e9]">
             <Download className="h-4 w-4" /> Export CSV
           </button>
-          <button onClick={() => { setCentralNotas([]); setUploadedNotas([]); }} className="flex items-center gap-2 rounded-lg border border-[#334155] bg-[#1e293b] px-4 py-2 text-sm text-[#f1f5f9] hover:bg-[#334155]">Nova consulta</button>
+          {!batch && <button onClick={() => { setCentralNotas([]); setUploadedNotas([]); }} className="flex items-center gap-2 rounded-lg border border-[#334155] bg-[#1e293b] px-4 py-2 text-sm text-[#f1f5f9] hover:bg-[#334155]">Nova consulta</button>}
         </div>
       </div>
 

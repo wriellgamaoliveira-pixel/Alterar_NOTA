@@ -25,15 +25,15 @@ export function parseNFE(xmlContent: string): NotaFiscal {
 
   for (let i = 0; i < detElements.length; i++) {
     const det = detElements[i];
-    const prod = det.getElementsByTagName('prod')[0];
-    const imposto = det.getElementsByTagName('imposto')[0];
+    const prod = det.getElementsByTagNameNS('*', 'prod')[0];
+    const imposto = det.getElementsByTagNameNS('*', 'imposto')[0];
 
     if (!prod || !imposto) continue;
 
     const icmsEl = findICMS(imposto);
-    const ipiEl = imposto.getElementsByTagName('IPI')[0];
-    const pisEl = imposto.getElementsByTagName('PIS')[0];
-    const cofinsEl = imposto.getElementsByTagName('COFINS')[0];
+    const ipiEl = imposto.getElementsByTagNameNS('*', 'IPI')[0];
+    const pisEl = imposto.getElementsByTagNameNS('*', 'PIS')[0];
+    const cofinsEl = imposto.getElementsByTagNameNS('*', 'COFINS')[0];
 
     produtos.push({
       nome: getTextContent(prod, 'xProd'),
@@ -103,7 +103,7 @@ export function parseNFE(xmlContent: string): NotaFiscal {
 }
 
 function findICMS(imposto: Element): Element | null {
-  const icms = imposto.getElementsByTagName('ICMS')[0];
+  const icms = imposto.getElementsByTagNameNS('*', 'ICMS')[0];
   if (!icms) return null;
   const children = icms.children;
   for (let i = 0; i < children.length; i++) {
@@ -126,8 +126,8 @@ export function parseNFEItensFlat(xmlContent: string): Array<{
 
   for (let i = 0; i < detElements.length; i++) {
     const det = detElements[i];
-    const prod = det.getElementsByTagName('prod')[0];
-    const imposto = det.getElementsByTagName('imposto')[0];
+    const prod = det.getElementsByTagNameNS('*', 'prod')[0];
+    const imposto = det.getElementsByTagNameNS('*', 'imposto')[0];
     if (!prod || !imposto) continue;
 
     const icmsEl = findICMS(imposto);

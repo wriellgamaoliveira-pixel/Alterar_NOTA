@@ -1,3 +1,5 @@
+import type { NotaFiscal } from '@/types/fiscal';
+import MixedFiscalReport from '@/components/shared/MixedFiscalReport';
 import ReportHeading from '@/components/shared/ReportHeading';
 import ReportGrid from '@/components/shared/ReportGrid';
 import { useState, useCallback, useMemo } from 'react';
@@ -45,8 +47,10 @@ interface CSTSummary {
 }
 
 export default function RelatorioCST() {
-  const { activeModule } = useModule();
+  const { activeModule, allReportModules } = useModule();
 
+  if (allReportModules) return <MixedFiscalReport path="/relatorio-cst" render={(module, batch) =>
+    module === 'nfe' || module === 'nfce' ? <CSTReport activeModule={module} batch={batch} /> : null} />;
   if (activeModule !== 'nfe' && activeModule !== 'nfce') {
     return (
       <div className="mx-auto max-w-[600px] px-6 py-16 text-center">
@@ -60,14 +64,18 @@ export default function RelatorioCST() {
   return <CSTReport key={activeModule} activeModule={activeModule} />;
 }
 
-function CSTReport({ activeModule }: { activeModule: 'nfe' | 'nfce' }) {
-  const [items, setItems] = useState<CSTItem[]>([]);
+function CSTReport({ activeModule, batch }: { activeModule: 'nfe' | 'nfce'; batch?: NotaFiscal[] }) {
+  const [uploadedItems, setItems] = useState<CSTItem[]>([]);
+  const parsedBatch = useMemo(() => batch?.flatMap(note => note.xmlContent
+    ? activeModule === 'nfe' ? parseNFEItensFlat(note.xmlContent) : parseNFCEItensFlat(note.xmlContent)
+    : []), [activeModule, batch]);
+  const items = parsedBatch ?? uploadedItems;
   const [notasCount, setNotasCount] = useState(0);
   const [progress, setProgress] = useState<{ current: number; total: number; message: string; status: 'idle' | 'processing' | 'completed' | 'error' }>({ current: 0, total: 0, message: '', status: 'idle' });
   const [filter, setFilter] = useState('');
 
   const handleFiles = useCallback(async (files: File[]) => {
-    const zipFile = files.find(f => f.name.endsWith('.zip'));
+    const zipFile = files.find(file => /\.zip$/i.test(file.name));
     if (!zipFile) {
       setProgress({ current: 0, total: 0, message: 'Selecione um ZIP', status: 'idle' });
       return;
@@ -91,7 +99,7 @@ function CSTReport({ activeModule }: { activeModule: 'nfe' | 'nfce' }) {
 
       setItems(allItems);
       setNotasCount(result.processedFiles);
-      setProgress({ current: result.processedFiles, total: result.totalFiles, message: 'Concluido!', status: 'completed' as const });
+      setProgress({ current: result.processedFiles, total: result.totalFiles, message: result.errors.length ? result.errors[0] : 'Leitura concluída.', status: result.processedFiles ? 'completed' : 'error' });
     } catch (err) {
       setProgress({ current: 0, total: 0, message: (err as Error).message, status: 'idle' });
     }
@@ -144,10 +152,10 @@ function CSTReport({ activeModule }: { activeModule: 'nfe' | 'nfce' }) {
           <ReportHeading title={<> Relatório CST {activeModule === 'nfe' ? 'NF-e' : 'NFC-e'} </>}>
             <p className="text-sm text-[#94a3b8]">Faça upload de um ZIP com XMLs para análise de CST</p></ReportHeading>
         </div>
-        <UploadDropzone onFilesSelected={handleFiles} accept=".zip" label="Arraste um ZIP com XMLs aqui" sublabel={`XMLs de ${activeModule === 'nfe' ? 'NF-e modelo 55' : 'NFC-e modelo 65'}`} />
-        {progress.total > 0 && (
+        {!batch && <UploadDropzone onFilesSelected={handleFiles} accept=".zip" label="Arraste um ZIP com XMLs aqui" sublabel={`XMLs de ${activeModule === 'nfe' ? 'NF-e modelo 55' : 'NFC-e modelo 65'}`} />}
+        {(progress.total > 0 || progress.message) && (
           <div className="mt-6">
-            <ProgressBar progress={progress.total > 0 ? (progress.current / progress.total) * 100 : 0} message={progress.message} status="processing" />
+            <ProgressBar progress={progress.total > 0 ? (progress.current / progress.total) * 100 : 0} message={progress.message} status={progress.status === "error" ? "error" : "processing"} />
           </div>
         )}
       </div>
@@ -159,7 +167,7 @@ function CSTReport({ activeModule }: { activeModule: 'nfe' | 'nfce' }) {
       <div className="mb-6 flex items-center justify-between print:hidden">
         <div>
           <ReportHeading title={<> Relatório CST {activeModule === 'nfe' ? 'NF-e' : 'NFC-e'} </>}>
-            <p className="text-sm text-[#94a3b8]">{notasCount} notas, {items.length} itens</p></ReportHeading>
+            <p className="text-sm text-[#94a3b8]">{batch?.length ?? notasCount} notas, {items.length} itens</p></ReportHeading>
         </div>
         <div className="flex gap-2">
           <button onClick={() => window.print()} className="flex items-center gap-2 rounded-lg border border-[#334155] bg-[#1e293b] px-4 py-2 text-sm text-[#f1f5f9] hover:bg-[#334155]">
@@ -168,14 +176,14 @@ function CSTReport({ activeModule }: { activeModule: 'nfe' | 'nfce' }) {
           <button onClick={exportCSV} className="flex items-center gap-2 rounded-lg bg-[#38bdf8] px-4 py-2 text-sm font-medium text-[#0f172a] hover:bg-[#0ea5e9]">
             <Download className="h-4 w-4" /> Export CSV
           </button>
-          <button onClick={() => { setItems([]); setProgress({ current: 0, total: 0, message: '', status: 'idle' }); }} className="flex items-center gap-2 rounded-lg border border-[#334155] bg-[#1e293b] px-4 py-2 text-sm text-[#f1f5f9] hover:bg-[#334155]">
+          {!batch && <button onClick={() => { setItems([]); setProgress({ current: 0, total: 0, message: '', status: 'idle' }); }} className="flex items-center gap-2 rounded-lg border border-[#334155] bg-[#1e293b] px-4 py-2 text-sm text-[#f1f5f9] hover:bg-[#334155]">
             Novo Upload
-          </button>
+          </button>}
         </div>
       </div>
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard icon={FolderOpen} label="Total Notas" value={notasCount} color="#38bdf8" />
+        <KpiCard icon={FolderOpen} label="Total Notas" value={batch?.length ?? notasCount} color="#38bdf8" />
         <KpiCard icon={DollarSign} label="Valor Total" value={formatCurrency(totalValor)} color="#22c55e" />
         <KpiCard icon={BarChart3} label="Total ICMS" value={formatCurrency(totalICMS)} color="#f59e0b" />
         <KpiCard icon={FileText} label="Total Itens" value={items.length} color="#8b5cf6" />
