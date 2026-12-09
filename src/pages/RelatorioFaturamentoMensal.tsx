@@ -37,7 +37,8 @@ function monthsInRange(start: string, end: string) {
 const monthLabel = (month: string) => new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date(`${month}-01T12:00:00`));
 
 export default function RelatorioFaturamentoMensal() {
-  const { documents, storageReady } = useBK();
+  const { documents: allDocuments, storageReady } = useBK();
+  const documents = useMemo(() => allDocuments.filter(d => !d.model || d.model === '55'), [allDocuments]);
   const [startInput, setStartInput] = useState(defaultStart);
   const [endInput, setEndInput] = useState(() => dateInput(new Date()));
   const [statusInput, setStatusInput] = useState<string[]>(['autorizada']);

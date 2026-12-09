@@ -12,7 +12,16 @@ const resultLabel: Record<BKPreviewItem['result'], string> = {
   registrado: 'Já registrado', inconsistencia: 'Com inconsistência', 'fora-periodo': 'Fora do período',
 };
 
+import { useModule } from '@/context/ModuleContext';
+import { MODULES, type FiscalModule } from '@/types/fiscal';
+
 export default function BKImport() {
+  const { activeModule } = useModule();
+  return <ImportForm key={activeModule} moduleId={activeModule} />;
+}
+
+function ImportForm({ moduleId }: { moduleId: FiscalModule }) {
+  const label = MODULES.find(entry => entry.id === moduleId)!.name;
   const { documents, config, units, importBatch } = useBK();
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
@@ -42,7 +51,7 @@ export default function BKImport() {
       setProgress({ active: true, current: index + 1, total: files.length, file: file.webkitRelativePath || file.name, status: 'Analisando XML' });
       await new Promise((resolve) => setTimeout(resolve, 0));
       try {
-        const result = parseBKXml(await file.text(), file.webkitRelativePath || file.name, config);
+        const result = parseBKXml(await file.text(), file.webkitRelativePath || file.name, config, moduleId);
         const fiscalDate = result.kind === 'document' ? result.document.issueDate : result.event.date;
         const day = fiscalDate.slice(0, 10);
         let status: BKPreviewItem['result'] = 'pronta';
@@ -95,7 +104,7 @@ export default function BKImport() {
     if (withoutUnit.length && !window.confirm(`Confirmar a gravação de ${withoutUnit.length} nota(s) sem unidade identificada? O emitente original será preservado e nenhuma unidade será cadastrada automaticamente.`)) return;
     importBatch(incomingDocuments, events);
     setPreview((items) => items.map((item) => accepted.some((acceptedItem) => acceptedItem.id === item.id) ? { ...item, result: 'registrado', message: 'Gravado com segurança' } : item));
-    setMessage(`${incomingDocuments.length} NF-e(s) e ${events.length} evento(s) processados. Histórico e duplicidades foram preservados.`);
+    setMessage(`${incomingDocuments.length} ${label} e ${events.length} evento(s) processados. Histórico e duplicidades foram preservados.`);
   }
 
   function confirmWithoutUnit(id: string) {
@@ -112,7 +121,7 @@ export default function BKImport() {
     <div className="space-y-5">
       <section className="rounded-2xl border border-slate-700 bg-slate-900/70 p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div><ReportHeading title={<> Importação XML </>}>
+          <div><ReportHeading title={<> Importação XML · {label} </>}>
             <p className="mt-1 text-sm text-slate-400">Leitura local em duas etapas. Nada é salvo antes da sua confirmação.</p></ReportHeading></div>
           <div className="flex flex-wrap gap-2">
             <button onClick={() => fileInput.current?.click()} className="bk-button"><Upload className="h-4 w-4" />Selecionar XMLs</button>
@@ -141,18 +150,23 @@ export default function BKImport() {
           <div><h2 className="font-semibold text-white">Prévia da importação</h2><p className="text-xs text-slate-400">{preview.length} analisado(s), {readyCount} apto(s) para gravação</p></div>
           <button disabled={!readyCount} onClick={save} className="bk-button disabled:cursor-not-allowed disabled:opacity-40"><Save className="h-4 w-4" />Gravar notas e atualizações</button>
         </div>
-        <ReportGrid report="bk-importacao" title="Prévia da importação" rows={previewRows} rowKey={item => item.id}
+        <ReportGrid report={moduleId === 'nfe' ? 'bk-importacao' : 'bk-importacao-' + moduleId} title="Prévia da importação" rows={previewRows} rowKey={item => item.id}
           emptyMessage="Selecione XMLs ou uma pasta para gerar a prévia."
           columns={[
             { id: 'file', label: 'Arquivo', value: item => item.fileName, width: 220 },
-            { id: 'kind', label: 'Tipo', value: item => item.parsed?.kind === 'event' ? 'Evento fiscal' : 'NF-e' },
+            { id: 'kind', label: 'Tipo', value: item => item.parsed?.kind === 'event' ? 'Evento fiscal' : item.document ? label : 'Não identificado' },
             { id: 'number', label: 'Número', value: item => item.document?.number },
             { id: 'supplier', label: 'Emitente / fornecedor', value: item => item.document?.issuerName, width: 230 },
             { id: 'unit', label: 'Unidade', value: item => units.find(unit => unit.id === item.document?.unitId)?.nome },
             { id: 'date', label: 'Data', value: item => item.date, kind: 'date' },
             { id: 'cfop', label: 'CFOP', value: item => item.document?.cfops.join(', ') },
+            ...(moduleId === 'nfcom' ? [
+              { id: 'class', label: 'cClass', value: (item: typeof previewRows[number]) => item.document?.products.map(p => p.cClass).filter(Boolean).join(', ') },
+              { id: 'series', label: 'Série', value: (item: typeof previewRows[number]) => item.document?.series },
+              { id: 'recipient', label: 'Destinatário', value: (item: typeof previewRows[number]) => item.document?.recipientName },
+            ] : []),
             { id: 'category', label: 'Categoria', value: item => item.document?.category },
-            { id: 'weight', label: 'Peso (kg)', value: item => item.document ? item.document.netWeight || item.document.commercialQuantity : undefined,
+            { id: 'weight', label: moduleId === 'nfcom' ? 'Quantidade' : 'Peso (kg)', value: item => moduleId === 'nfcom' ? item.document?.commercialQuantity : item.document ? item.document.netWeight || item.document.commercialQuantity : undefined,
               kind: 'number', aggregate: 'sum', width: 170 },
             { id: 'amount', label: 'Valor', value: item => item.document?.invoiceValue, kind: 'currency', aggregate: 'sum', width: 170 },
             { id: 'status', label: 'Validação', value: item => resultLabel[item.result], width: 185, render: item =>

@@ -25,7 +25,7 @@ const bundle = await build({
     const root = createRoot(document.getElementById('root'));
     window.mountGrid = (owner, company) => root.render(<GridOwnerContext.Provider value={owner}><GridCompanyContext.Provider value={company}><ReportGrid key={owner+'/'+company} report='grade-teste' title='Grade teste' rows={rows} columns={columns} rowKey={row=>row.id} /></GridCompanyContext.Provider></GridOwnerContext.Provider>);
     window.mountChart = () => root.render(<ModuleProvider><ResumoCClass /></ModuleProvider>);
-    window.mountImport = () => root.render(<BKImport />);
+    window.mountImport = () => root.render(<ModuleProvider key="bk"><BKImport /></ModuleProvider>);
     window.fixtureConfig = DEFAULT_CFOP_CONFIG;
   `, resolveDir: process.cwd(), loader: 'tsx' },
   bundle: true, write: false, format: 'iife', jsx: 'automatic',
@@ -121,7 +121,7 @@ try {
   assert.equal(await summary.locator('[data-grid-row]').count(),2);
   await page.getByRole('button',{name:'Limpar seleção do gráfico'}).click();
   assert.equal(await itemsGrid.locator('[data-grid-row]').count(),3);
-  await page.evaluate(() => { window.mountImport(); window.confirm=()=>true; });
+  await page.evaluate(() => { localStorage.setItem('portal-fiscal-active-module','nfe'); window.mountImport(); window.confirm=()=>true; });
   await page.getByText('Prévia da importação',{exact:true}).waitFor();
   const invoiceXml='<NFe><infNFe><ide><mod>55</mod><nNF>42</nNF><dhEmi>2026-12-09T12:00:00-03:00</dhEmi></ide><emit><CNPJ>11222333000181</CNPJ><xNome>Fornecedor fictício</xNome></emit><dest/><total/></infNFe></NFe>';
   await page.locator('input[type=file]').first().setInputFiles({name:'nota-ficticia.xml',mimeType:'text/xml',buffer:Buffer.from(invoiceXml)});
@@ -135,5 +135,25 @@ try {
   await page.getByRole('cell',{name:'Já registrado',exact:true}).waitFor();
   assert.equal(await page.evaluate(() => window.testImport.notes[0].issuerName),'Fornecedor fictício');
   assert.equal(await page.evaluate(() => window.testImport.notes[0].unitId),'');
+  await page.evaluate(() => {
+    localStorage.setItem('portal-fiscal-active-module','nfcom');
+    window.mountChart();
+  });
+  await page.waitForTimeout(100);
+  await page.evaluate(() => window.mountImport());
+  const xml62 = invoiceXml.replaceAll('NFe','NFCom').replace('<infNFCom>', '<infNFCom Id="NFCom'+'6'.repeat(44)+'">').replace('55','62').replace('<total/>','<det><prod><cClass>0100401</cClass><qCom>2</qCom></prod><imposto/></det><total><vNF>123.45</vNF></total>');
+  const upload = buffer => page.locator('input[type=file]').first().setInputFiles({name:'teste.xml',mimeType:'text/xml',buffer:Buffer.from(buffer)});
+  await upload(invoiceXml);
+  await page.getByRole('cell',{name:'Não identificado',exact:true}).waitFor();
+  assert.ok(await save.isDisabled());
+  await upload(xml62);
+  await page.getByRole('cell',{name:'NFCom',exact:true}).waitFor();
+  await page.getByRole('cell',{name:'0100401',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Expandir detalhes',exact:true}).click();
+  await page.getByRole('button',{name:'Confirmar importação sem unidade'}).click();
+  await save.click();
+  const note = await page.evaluate(() => window.testImport.notes[0]);
+  assert.equal(note.model,'62');
+  assert.equal(note.invoiceValue,123.45);
   console.log('OK: gráfico, filtros combinados, árvore de datas, ordenação, paginação, expansão, totalizadores, Excel, escopo de preferências, rolagem móvel e confirmação da prévia BK.');
 } finally { await browser.close(); }

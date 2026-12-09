@@ -1,4 +1,8 @@
 import type { BKCFOPConfig, BKDocument, BKEvent, BKProduct, ParsedFiscalFile } from '@/types/bk';
+import { parseNFCOM } from './nfcomParser';
+import { parseNFCE } from './nfceParser';
+import { detectFiscalDocument } from './fiscalDocumentType';
+import { MODULES, type FiscalModule } from '@/types/fiscal';
 import { parseNFE } from '@/parsers/nfeParser';
 
 const digits = (value = '') => value.replace(/\D/g, '');
@@ -59,19 +63,26 @@ function parseEvent(doc: Document, fileName: string): ParsedFiscalFile {
   };
 }
 
-export function parseBKXml(xmlContent: string, fileName: string, config: BKCFOPConfig): ParsedFiscalFile {
+export function parseBKXml(xmlContent: string, fileName: string, config: BKCFOPConfig, selected: FiscalModule = 'nfe'): ParsedFiscalFile {
   const doc = new DOMParser().parseFromString(xmlContent, 'application/xml');
   if (elements(doc, 'parsererror').length) throw new Error('XML inválido ou corrompido');
-  if (elements(doc, 'infEvento').length) return parseEvent(doc, fileName);
+  if (elements(doc, 'infEvento').length) {
+    if (selected !== 'nfe' || !text(doc, 'chNFe')) throw new Error('Evento incompatível com o módulo selecionado.');
+    return parseEvent(doc, fileName);
+  }
 
-  const infNFe = first(doc, 'infNFe');
+  const detected = detectFiscalDocument(doc);
+  const name = MODULES.find(entry => entry.id === detected)?.name;
+  if (selected !== detected) throw new Error(`XML de ${name}. Selecione o módulo correspondente.`);
+  if (selected === 'nfse') throw new Error('Use Nota Única para consultar a NFS-e municipal. O BK ainda não grava esse leiaute.');
+  const telecom = selected === 'nfcom';
+  const infNFe = first(doc, telecom ? 'infNFCom' : 'infNFe');
   const ide = first(doc, 'ide');
   const emit = first(doc, 'emit');
   const dest = first(doc, 'dest');
-  if (!infNFe || !ide || !emit) throw new Error('Arquivo não contém uma NF-e reconhecível');
+  if (!infNFe || !ide || !emit) throw new Error(`Dados incompletos de ${name}`);
   const model = text(ide, 'mod');
-  if (model !== '55') throw new Error(`Documento modelo ${model || 'desconhecido'} não é NF-e modelo 55`);
-  const fiscalNote = parseNFE(xmlContent);
+  const fiscalNote = (telecom ? parseNFCOM : selected === 'nfce' ? parseNFCE : parseNFE)(xmlContent);
 
   const products: BKProduct[] = elements(doc, 'det').map((item, index) => {
     const product = first(item, 'prod');
@@ -80,16 +91,17 @@ export function parseBKXml(xmlContent: string, fileName: string, config: BKCFOPC
       code: text(product, 'cProd'), description: text(product, 'xProd'), ncm: text(product, 'NCM'),
       cfop: digits(text(product, 'CFOP')), unit: text(product, 'uCom'), quantity: number(text(product, 'qCom')),
       unitValue: number(text(product, 'vUnCom')), totalValue: number(text(product, 'vProd')),
-      cClass: fiscal?.cClass, cest: fiscal?.cest, fiscal,
+      cClass: telecom ? text(product, 'cClass') : fiscal?.cClass, cest: fiscal?.cest, fiscal,
     };
   });
   const cfops = [...new Set(products.map((product) => product.cfop).filter(Boolean))];
   const volumes = elements(doc, 'vol');
-  const total = first(doc, 'ICMSTot');
+  const icms = first(doc, 'ICMSTot');
+  const total = telecom ? first(doc, 'total') : icms;
   const protocol = first(doc, 'infProt');
   const issuerAddress = parseAddress(emit, 'enderEmit');
   const recipientAddress = parseAddress(dest, 'enderDest');
-  const accessKey = digits(text(protocol, 'chNFe') || infNFe.getAttribute('Id') || '');
+  const accessKey = digits(text(protocol, telecom ? 'chNFCom' : 'chNFe') || infNFe.getAttribute('Id') || '');
   const issuerTaxId = digits(text(emit, 'CNPJ') || text(emit, 'CPF'));
   const issueDate = text(ide, 'dhEmi') || text(ide, 'dEmi');
   const authorizationCode = text(protocol, 'cStat');
@@ -100,6 +112,9 @@ export function parseBKXml(xmlContent: string, fileName: string, config: BKCFOPC
     reason: text(protocol, 'xMotivo'), sourceFile: fileName,
   } : undefined;
   const numberValue = text(ide, 'nNF');
+  if (telecom && (accessKey.length !== 44 || !numberValue || !issueDate || !direct(total, 'vNF'))) {
+    throw new Error('NFCom sem chave de 44 dígitos, número, emissão ou valor total.');
+  }
   const series = text(ide, 'serie');
   const installments = elements(doc, 'dup').map((dup) => ({
     number: text(dup, 'nDup'), dueDate: text(dup, 'dVenc'), value: number(text(dup, 'vDup')),
@@ -115,7 +130,7 @@ export function parseBKXml(xmlContent: string, fileName: string, config: BKCFOPC
     series,
     model,
     operationNature: text(ide, 'natOp'),
-    operationType: text(ide, 'tpNF') === '0' ? 'entrada' : 'saida',
+    operationType: (telecom ? text(ide, 'indNotaEntrada') === '1' : text(ide, 'tpNF') === '0') ? 'entrada' : 'saida',
     issueDate,
     exitDate: text(ide, 'dhSaiEnt') || text(ide, 'dSaiEnt') || undefined,
     issuerName: text(emit, 'xNome'),
@@ -144,8 +159,8 @@ export function parseBKXml(xmlContent: string, fileName: string, config: BKCFOPC
     freightValue: number(text(total, 'vFrete')),
     insuranceValue: number(text(total, 'vSeg')),
     discountValue: number(text(total, 'vDesc')),
-    icmsBase: number(text(total, 'vBC')),
-    icmsValue: number(text(total, 'vICMS')),
+    icmsBase: number(text(icms, 'vBC')),
+    icmsValue: number(text(icms, 'vICMS')),
     ipiValue: number(text(total, 'vIPI')),
     pisValue: number(text(total, 'vPIS')),
     cofinsValue: number(text(total, 'vCOFINS')),
