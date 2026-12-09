@@ -1,3 +1,5 @@
+import ReportHeading from '@/components/shared/ReportHeading';
+import ReportGrid from '@/components/shared/ReportGrid';
 import { useState, useCallback } from 'react';
 import { useModule } from '@/context/ModuleContext';
 import { processXmlFile } from '@/parsers/zipProcessor';
@@ -10,7 +12,6 @@ import { openDanfe } from '@/services/danfe';
 import {
   Building2,
   User,
-  Package,
   Receipt,
   AlertCircle,
 } from 'lucide-react';
@@ -68,8 +69,8 @@ export default function NotaUnica() {
   return (
     <div className="mx-auto max-w-[1200px] px-6 py-8">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-[#f1f5f9]">Nota Única</h1>
-        <p className="text-sm text-[#94a3b8]">Visualize uma nota já importada na base central, sem carregar o XML novamente.</p>
+        <ReportHeading title={<> Nota Única </>}>
+            <p className="text-sm text-[#94a3b8]">Visualize uma nota já importada na base central, sem carregar o XML novamente.</p></ReportHeading>
       </div>
 
       <section className="mb-5 rounded-xl border border-sky-500/30 bg-[#1e293b] p-4"><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[170px_170px_1fr_150px_auto]"><label className="text-xs text-[#94a3b8]">Data inicial<input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white" /></label><label className="text-xs text-[#94a3b8]">Data final<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white" /></label><label className="text-xs text-[#94a3b8]">Número da nota ou fornecedor<input value={term} onChange={(event) => setTerm(event.target.value)} placeholder="Digite para consultar" className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white" /></label><label className="text-xs text-[#94a3b8]">Quantidade na lista<select value={limit} onChange={(event) => setLimit(Number(event.target.value))} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white">{[10,20,50,100,200,500,1000,2000,5000].map((value) => <option key={value}>{value}</option>)}</select></label><button onClick={() => { const normalized = term.toLowerCase().trim(); setNota(null); setSelectedKey(''); setResults(documents.filter((item) => { const issueDay = item.issueDate.slice(0, 10); return activeModule === 'nfe' && item.model === '55' && (!dateFrom || issueDay >= dateFrom) && (!dateTo || issueDay <= dateTo) && (!normalized || `${item.number} ${item.issuerName}`.toLowerCase().includes(normalized)); }).slice(0, limit)); }} className="self-end rounded-lg bg-[#38bdf8] px-4 py-2 font-semibold text-[#0f172a]">Consultar banco</button></div></section>
@@ -212,46 +213,22 @@ export default function NotaUnica() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-[#334155] bg-[#1e293b] p-5">
-            <div className="mb-4 flex items-center gap-2">
-              <Package className="h-4 w-4 text-[#38bdf8]" />
-              <h3 className="text-sm font-semibold text-[#f1f5f9]">
-                Itens / Produtos ({nota.produtos.length})
-              </h3>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-[#334155]">
-                    <th className="py-2 text-left text-[#94a3b8]">Produto</th>
-                    <th className="py-2 text-left text-[#94a3b8]">NCM</th>
-                    <th className="py-2 text-left text-[#94a3b8]">CFOP</th>
-                    <th className="py-2 text-left text-[#94a3b8]">cClass</th>
-                    <th className="py-2 text-right text-[#94a3b8]">Qtd</th>
-                    <th className="py-2 text-right text-[#94a3b8]">V. Unit</th>
-                    <th className="py-2 text-right text-[#94a3b8]">V. Total</th>
-                    <th className="py-2 text-center text-[#94a3b8]">CST</th>
-                    <th className="py-2 text-right text-[#94a3b8]">ICMS</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {nota.produtos.map((prod, idx) => (
-                    <tr key={idx} className="border-b border-[#334155]/50 transition-colors hover:bg-[#0f172a]/50">
-                      <td className="max-w-[250px] truncate py-2 text-[#f1f5f9]">{prod.nome}</td>
-                      <td className="py-2 font-mono text-[#94a3b8]">{prod.ncm}</td>
-                      <td className="py-2 font-mono text-[#94a3b8]">{prod.cfop}</td>
-                      <td className="py-2 text-[#94a3b8]">{prod.cClass}</td>
-                      <td className="py-2 text-right text-[#f1f5f9]">{prod.quantidade}</td>
-                      <td className="py-2 text-right text-[#f1f5f9]">{formatCurrency(prod.valorUnitario)}</td>
-                      <td className="py-2 text-right font-medium text-[#f1f5f9]">{formatCurrency(prod.valorTotal)}</td>
-                      <td className="py-2 text-center font-mono text-[#f59e0b]">{prod.icms.cst}</td>
-                      <td className="py-2 text-right text-[#ef4444]">{formatCurrency(prod.icms.valor)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <details open className="portal-grid-panel">
+            <summary>Itens / Produtos ({nota.produtos.length})</summary>
+            <ReportGrid report={'nota-unica-itens-' + activeModule} title="Itens / Produtos"
+              rows={nota.produtos.map((product, index) => ({ ...product, gridId: index }))} rowKey={row => row.gridId}
+              columns={[
+                { id: 'nome', label: 'Produto', value: row => row.nome, width: 250 },
+                { id: 'ncm', label: 'NCM', value: row => row.ncm },
+                { id: 'cfop', label: 'CFOP', value: row => row.cfop },
+                { id: 'cclass', label: 'cClass', value: row => row.cClass },
+                { id: 'qtd', label: 'Qtd', value: row => row.quantidade, kind: 'number', aggregate: 'sum', width: 170 },
+                { id: 'unit', label: 'V. Unit', value: row => row.valorUnitario, kind: 'currency' },
+                { id: 'total', label: 'V. Total', value: row => row.valorTotal, kind: 'currency', aggregate: 'sum', width: 170 },
+                { id: 'cst', label: 'CST', value: row => row.icms.cst },
+                { id: 'icms', label: 'ICMS', value: row => row.icms.valor, kind: 'currency', aggregate: 'sum', width: 170 },
+              ]} />
+          </details>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[

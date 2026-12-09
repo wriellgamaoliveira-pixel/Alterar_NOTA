@@ -1,3 +1,5 @@
+import ReportHeading from '@/components/shared/ReportHeading';
+import ReportGrid from '@/components/shared/ReportGrid';
 import { lazy, Suspense, useState } from 'react';
 import { NavLink, useParams } from 'react-router-dom';
 import { ArrowLeftRight, FileInput, FileOutput, PenLine, Plus } from 'lucide-react';
@@ -9,7 +11,6 @@ const links = [
   { path: 'pdf-ofx', title: 'PDF para OFX', icon: FileOutput },
 ];
 type DraftEntry = { id: string; date: string; description: string; document: string; type: string; cents: number };
-const money = (cents: number) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const BankPdfConverter = lazy(() => import('@/components/banking/BankPdfConverter'));
 
 export default function BankMovements() {
@@ -31,12 +32,13 @@ export default function BankMovements() {
   }
 
   return <div className="mx-auto max-w-6xl space-y-5 px-6 py-8">
-    <div><h1 className="flex items-center gap-2 text-2xl font-bold text-white"><ArrowLeftRight className="h-6 w-6 text-sky-400" />Movimentações bancárias</h1><p className="mt-1 text-sm text-slate-400">Digitação de extrato, leitura de arquivos e conversão de PDF para OFX.</p></div>
+    <div><ReportHeading title={<> <span className="inline-flex items-center gap-2"><ArrowLeftRight className="h-6 w-6 text-sky-400" />Movimentações bancárias</span> </>}>
+            <p className="mt-1 text-sm text-slate-400">Digitação de extrato, leitura de arquivos e conversão de PDF para OFX.</p></ReportHeading></div>
     <nav className="flex flex-wrap gap-2" aria-label="Movimentações bancárias">{links.map((link) => <NavLink key={link.path} to={`/movimentacoes-bancarias/${link.path}`} className={({ isActive }) => `flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${isActive ? 'border-sky-500/40 bg-sky-500/15 text-sky-300' : 'border-slate-700 bg-slate-900 text-slate-400'}`}><link.icon size={17} />{link.title}</NavLink>)}</nav>
     {section === 'manual' && <>
       <section className="rounded-xl border border-slate-700 bg-slate-900/70 p-5">
         <h2 className="font-semibold text-white">Digitação manual do extrato</h2>
-        <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-amber-100">Rascunho da sessão: os lançamentos abaixo ainda não são gravados nem exportados. Ao sair deste módulo ou recarregar a página, serão perdidos.</p>
+        <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-amber-100">Rascunho da sessão: os lançamentos abaixo podem ser exportados para Excel e não são gravados na base. Ao sair deste módulo ou recarregar a página, serão perdidos.</p>
         <form onSubmit={addEntry} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <label className="bk-label">Data<input name="date" required type="date" className="bk-input" /></label>
           <label className="bk-label">Histórico<input name="description" required maxLength={250} className="bk-input" placeholder="Descrição da movimentação" /></label>
@@ -47,7 +49,16 @@ export default function BankMovements() {
         </form>
         {message && <p role="status" className="mt-3 text-sm text-sky-200">{message}</p>}
       </section>
-      <section className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/70"><div className="overflow-x-auto"><table className="bk-table min-w-[650px]"><thead><tr><th>Data</th><th>Histórico</th><th>Documento</th><th>Tipo</th><th>Valor</th></tr></thead><tbody>{entries.length ? entries.map((entry) => <tr key={entry.id}><td>{entry.date.split('-').reverse().join('/')}</td><td>{entry.description}</td><td>{entry.document || '—'}</td><td>{entry.type === 'entrada' ? 'Entrada' : 'Saída'}</td><td>{money(entry.cents)}</td></tr>) : <tr><td colSpan={5} className="py-10 text-center text-slate-500">Nenhuma movimentação digitada.</td></tr>}</tbody></table></div></section>
+      <details open className="portal-grid-panel">
+        <summary>Movimentações digitadas</summary>
+        <ReportGrid report="banco-digitacao" title="Movimentações digitadas" rows={entries} rowKey={row => row.id} columns={[
+          { id: 'date', label: 'Data', value: row => row.date, kind: 'date' },
+          { id: 'history', label: 'Histórico', value: row => row.description, width: 250 },
+          { id: 'document', label: 'Documento', value: row => row.document },
+          { id: 'type', label: 'Tipo', value: row => row.type === 'entrada' ? 'Entrada' : 'Saída' },
+          { id: 'value', label: 'Valor', value: row => row.cents / 100, kind: 'currency', aggregate: 'sum', width: 170 },
+        ]} />
+      </details>
     </>}
     {section === 'leitura' && <section className="space-y-3 rounded-xl border border-slate-700 bg-slate-900/70 p-5"><h2 className="font-semibold text-white">Leitura de extrato</h2><span className="inline-flex rounded-full bg-amber-300 px-3 py-1 text-xs font-semibold text-slate-950">Aguardando definição do formato</span><p className="text-sm text-slate-400">Esta opção está preparada no menu. A leitura será configurada após a definição dos arquivos e layouts de extrato que serão utilizados.</p></section>}
     {section === 'pdf-ofx' && <Suspense fallback={<p role="status" className="text-sm text-sky-300">Carregando ferramentas locais de PDF...</p>}><BankPdfConverter companies={units||[]} /></Suspense>}

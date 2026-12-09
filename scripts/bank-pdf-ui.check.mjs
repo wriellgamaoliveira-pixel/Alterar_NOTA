@@ -87,7 +87,7 @@ try {
   await page.getByLabel('Banco (3 dígitos)').fill('001');await page.getByLabel('Conta',{exact:true}).fill('TESTE-LOTE');
   await page.getByLabel('Empresa cadastrada').selectOption('company-test');
   await page.getByLabel('Saldo final real (R$)').fill('200,00');await page.getByLabel('Data do saldo final').fill('2026-12-02');
-  assert.equal(await page.locator('tbody tr').count(),50);
+  assert.equal(await page.locator('tbody tr').count(),10);
   const markAll=page.getByRole('button',{name:'Marcar todas como conferidas',exact:true});
   await page.evaluate(()=>{window.confirm=message=>{window.lastConfirmation=message;return false;};});
   await markAll.click();
@@ -138,7 +138,7 @@ try {
       await page.getByLabel('Mostrar somente pendentes').uncheck();
       const summary=await page.locator('p.font-semibold').filter({hasText:/lançamento\(s\)/}).textContent();
       const count=Number(/· (\d+) lançamento/.exec(summary)[1]);
-      assert.ok(await page.locator('tbody tr').count()<=50,'A tabela deve ser paginada');
+      assert.ok(await page.locator('tbody tr').count()<=10,'A tabela deve ser paginada');
       await page.evaluate(()=>{window.savedOfx=undefined;});
       await page.getByRole('button',{name:'Salvar OFX conferido'}).click();
       await page.waitForFunction(()=>typeof window.savedOfx==='string');

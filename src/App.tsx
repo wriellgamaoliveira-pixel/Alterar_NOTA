@@ -11,7 +11,9 @@ import ExportarXmlPorIE from '@/pages/ExportarXmlPorIE';
 import DashboardApuracao from '@/pages/DashboardApuracao';
 import EntradaDifal from '@/pages/EntradaDifal';
 import RelatorioFaturamentoMensal from '@/pages/RelatorioFaturamentoMensal';
-import { BKProvider } from '@/context/BKContext';
+import { BKProvider, useBK } from '@/context/BKContext';
+import { GridCompanyContext } from '@/components/shared/gridPreferences';
+import { useMemo, type ReactNode } from 'react';
 import BKShell from '@/components/shared/BKShell';
 import BKImport from '@/pages/BKImport';
 import BKDocuments from '@/pages/BKDocuments';
@@ -23,10 +25,17 @@ import BankMovements from '@/pages/BankMovements';
 import CompanySettings from '@/pages/CompanySettings';
 import CloudAdmin from '@/pages/CloudAdmin';
 
+function GridCompanyScope({ children }: { children: ReactNode }) {
+  const { units } = useBK();
+  const scope = useMemo(() => JSON.stringify(units.map(unit => unit.id).sort()), [units]);
+  return <GridCompanyContext.Provider value={scope}>{children}</GridCompanyContext.Provider>;
+}
+
 function App() {
   return (
     <AccessGate><ModuleProvider>
       <BKProvider>
+        <GridCompanyScope>
         <div className="min-h-screen bg-[#0f172a]">
           <Navbar />
           <main>
@@ -58,6 +67,7 @@ function App() {
           </Routes>
           </main>
         </div>
+        </GridCompanyScope>
       </BKProvider>
     </ModuleProvider></AccessGate>
   );

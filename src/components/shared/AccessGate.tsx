@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import SolicitarAcesso from '@/pages/SolicitarAcesso';
 import { accessNow, getBrowserId, LICENSE_KEY, validateLicensePeriod, verifyAccessLicense } from '@/services/accessLicense';
 import type { AccessLicense } from '@/services/accessLicense';
+import { GridOwnerContext } from './gridPreferences';
 
 export default function AccessGate({ children }: { children: ReactNode }) {
   const [license, setLicense] = useState<AccessLicense>();
@@ -52,6 +53,8 @@ export default function AccessGate({ children }: { children: ReactNode }) {
       <span>Usuário: {license.username} · Liberado até {new Date(license.expiresAt).toLocaleString('pt-BR')}</span>
       <button onClick={() => { localStorage.removeItem(LICENSE_KEY); setLicense(undefined); setMessage('Acesso encerrado neste navegador.'); }} className="text-sky-300">Encerrar acesso</button>
     </div>
-    {children}
+    <GridOwnerContext.Provider value={JSON.stringify([license.browserId, license.username])}>
+      {children}
+    </GridOwnerContext.Provider>
   </>;
 }

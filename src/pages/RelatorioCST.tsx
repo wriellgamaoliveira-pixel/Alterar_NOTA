@@ -1,3 +1,5 @@
+import ReportHeading from '@/components/shared/ReportHeading';
+import ReportGrid from '@/components/shared/ReportGrid';
 import { useState, useCallback, useMemo } from 'react';
 import { useModule } from '@/context/ModuleContext';
 import { processZipFile } from '@/parsers/zipProcessor';
@@ -44,20 +46,25 @@ interface CSTSummary {
 
 export default function RelatorioCST() {
   const { activeModule } = useModule();
-  const [items, setItems] = useState<CSTItem[]>([]);
-  const [notasCount, setNotasCount] = useState(0);
-  const [progress, setProgress] = useState<{ current: number; total: number; message: string; status: 'idle' | 'processing' | 'completed' | 'error' }>({ current: 0, total: 0, message: '', status: 'idle' });
-  const [filter, setFilter] = useState('');
 
   if (activeModule !== 'nfe' && activeModule !== 'nfce') {
     return (
       <div className="mx-auto max-w-[600px] px-6 py-16 text-center">
         <AlertCircle className="mx-auto mb-4 h-12 w-12 text-[#f59e0b]" />
-        <h1 className="text-xl font-bold text-[#f1f5f9]">Módulo não suportado</h1>
-        <p className="mt-2 text-[#94a3b8]">O relatório CST está disponível apenas para NF-e e NFC-e. Selecione um desses módulos no navbar.</p>
+        <ReportHeading title={<> Módulo não suportado </>}>
+            <p className="mt-2 text-[#94a3b8]">O relatório CST está disponível apenas para NF-e e NFC-e. Selecione um desses módulos no navbar.</p></ReportHeading>
       </div>
     );
   }
+
+  return <CSTReport key={activeModule} activeModule={activeModule} />;
+}
+
+function CSTReport({ activeModule }: { activeModule: 'nfe' | 'nfce' }) {
+  const [items, setItems] = useState<CSTItem[]>([]);
+  const [notasCount, setNotasCount] = useState(0);
+  const [progress, setProgress] = useState<{ current: number; total: number; message: string; status: 'idle' | 'processing' | 'completed' | 'error' }>({ current: 0, total: 0, message: '', status: 'idle' });
+  const [filter, setFilter] = useState('');
 
   const handleFiles = useCallback(async (files: File[]) => {
     const zipFile = files.find(f => f.name.endsWith('.zip'));
@@ -134,10 +141,8 @@ export default function RelatorioCST() {
     return (
       <div className="mx-auto max-w-[1200px] px-6 py-8">
         <div className="mb-6">
-          <h1 className="text-2xl font-bold text-[#f1f5f9]">
-            Relatório CST {activeModule === 'nfe' ? 'NF-e' : 'NFC-e'}
-          </h1>
-          <p className="text-sm text-[#94a3b8]">Faça upload de um ZIP com XMLs para análise de CST</p>
+          <ReportHeading title={<> Relatório CST {activeModule === 'nfe' ? 'NF-e' : 'NFC-e'} </>}>
+            <p className="text-sm text-[#94a3b8]">Faça upload de um ZIP com XMLs para análise de CST</p></ReportHeading>
         </div>
         <UploadDropzone onFilesSelected={handleFiles} accept=".zip" label="Arraste um ZIP com XMLs aqui" sublabel={`XMLs de ${activeModule === 'nfe' ? 'NF-e modelo 55' : 'NFC-e modelo 65'}`} />
         {progress.total > 0 && (
@@ -153,10 +158,8 @@ export default function RelatorioCST() {
     <div className="mx-auto max-w-[1400px] px-6 py-8">
       <div className="mb-6 flex items-center justify-between print:hidden">
         <div>
-          <h1 className="text-2xl font-bold text-[#f1f5f9]">
-            Relatório CST {activeModule === 'nfe' ? 'NF-e' : 'NFC-e'}
-          </h1>
-          <p className="text-sm text-[#94a3b8]">{notasCount} notas, {items.length} itens</p>
+          <ReportHeading title={<> Relatório CST {activeModule === 'nfe' ? 'NF-e' : 'NFC-e'} </>}>
+            <p className="text-sm text-[#94a3b8]">{notasCount} notas, {items.length} itens</p></ReportHeading>
         </div>
         <div className="flex gap-2">
           <button onClick={() => window.print()} className="flex items-center gap-2 rounded-lg border border-[#334155] bg-[#1e293b] px-4 py-2 text-sm text-[#f1f5f9] hover:bg-[#334155]">
@@ -180,34 +183,15 @@ export default function RelatorioCST() {
 
       <div className="mb-6 rounded-xl border border-[#334155] bg-[#1e293b] p-5">
         <h3 className="mb-4 text-sm font-semibold text-[#f1f5f9]">Resumo por CST</h3>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-[#334155]">
-                <th className="py-2 text-left text-[#94a3b8]">CST</th>
-                <th className="py-2 text-left text-[#94a3b8]">Descrição</th>
-                <th className="py-2 text-right text-[#94a3b8]">Qtd</th>
-                <th className="py-2 text-right text-[#94a3b8]">Base Calc</th>
-                <th className="py-2 text-right text-[#94a3b8]">ICMS</th>
-                <th className="py-2 text-right text-[#94a3b8]">ICMS ST</th>
-                <th className="py-2 text-right text-[#94a3b8]">Valor Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {cstSummary.map((s, idx) => (
-                <tr key={idx} className="border-b border-[#334155]/50 hover:bg-[#0f172a]/50">
-                  <td className="py-2 font-mono font-medium text-[#f59e0b]">{s.cst}</td>
-                  <td className="py-2 text-[#94a3b8]">{s.descricao}</td>
-                  <td className="py-2 text-right text-[#f1f5f9]">{s.quantidade}</td>
-                  <td className="py-2 text-right text-[#f1f5f9]">{formatCurrency(s.baseCalc)}</td>
-                  <td className="py-2 text-right font-medium text-[#ef4444]">{formatCurrency(s.icms)}</td>
-                  <td className="py-2 text-right text-[#f59e0b]">{formatCurrency(s.icmsST)}</td>
-                  <td className="py-2 text-right font-medium text-[#22c55e]">{formatCurrency(s.valorTotal)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ReportGrid report={'cst-resumo-' + activeModule} title="Resumo por CST" rows={cstSummary.map((row, index) => ({ ...row, gridIndex: index }))} rowKey={row => row.gridIndex} columns={[
+            { id: 'cst', label: 'CST', value: row => row.cst },
+            { id: 'descricao', label: 'Descrição', value: row => row.descricao, width: 260 },
+            { id: 'quantidade', label: 'Qtd', value: row => row.quantidade, kind: 'number', aggregate: 'sum', width: 175 },
+            { id: 'baseCalc', label: 'Base Calc', value: row => row.baseCalc, kind: 'currency', aggregate: 'sum', width: 175 },
+            { id: 'icms', label: 'ICMS', value: row => row.icms, kind: 'currency', aggregate: 'sum', width: 175 },
+            { id: 'icmsST', label: 'ICMS ST', value: row => row.icmsST, kind: 'currency', aggregate: 'sum', width: 175 },
+            { id: 'valorTotal', label: 'Valor Total', value: row => row.valorTotal, kind: 'currency', aggregate: 'sum', width: 175 },
+          ]} />
       </div>
 
       <div className="rounded-xl border border-[#334155] bg-[#1e293b] p-5">
@@ -218,41 +202,18 @@ export default function RelatorioCST() {
             <input type="text" placeholder="Filtrar..." value={filter} onChange={e => setFilter(e.target.value)} className="w-full rounded-lg border border-[#334155] bg-[#0f172a] py-2 pl-9 pr-3 text-sm text-[#f1f5f9] placeholder-[#475569] focus:border-[#38bdf8] focus:outline-none sm:w-72" />
           </div>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-[#334155]">
-                <th className="py-2 text-left text-[#94a3b8]">Produto</th>
-                <th className="py-2 text-left text-[#94a3b8]">NCM</th>
-                <th className="py-2 text-left text-[#94a3b8]">CFOP</th>
-                <th className="py-2 text-left text-[#94a3b8]">cClass</th>
-                <th className="py-2 text-center text-[#94a3b8]">CST</th>
-                <th className="py-2 text-right text-[#94a3b8]">Alíq</th>
-                <th className="py-2 text-right text-[#94a3b8]">Base Calc</th>
-                <th className="py-2 text-right text-[#94a3b8]">ICMS</th>
-                <th className="py-2 text-right text-[#94a3b8]">Valor</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredItems.slice(0, 200).map((item, idx) => (
-                <tr key={idx} className="border-b border-[#334155]/50 hover:bg-[#0f172a]/50">
-                  <td className="max-w-[200px] truncate py-2 text-[#f1f5f9]">{item.produto}</td>
-                  <td className="py-2 font-mono text-[#94a3b8]">{item.ncm}</td>
-                  <td className="py-2 font-mono text-[#f59e0b]">{item.cfop}</td>
-                  <td className="py-2 text-[#38bdf8]">{item.cClass}</td>
-                  <td className="py-2 text-center font-mono font-medium text-[#ef4444]">{item.cst}</td>
-                  <td className="py-2 text-right text-[#94a3b8]">{item.aliquota.toFixed(2)}%</td>
-                  <td className="py-2 text-right text-[#f1f5f9]">{formatCurrency(item.baseCalc)}</td>
-                  <td className="py-2 text-right font-medium text-[#ef4444]">{formatCurrency(item.icms)}</td>
-                  <td className="py-2 text-right font-medium text-[#22c55e]">{formatCurrency(item.valorTotal)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {filteredItems.length > 200 && (
-          <p className="mt-3 text-center text-xs text-[#94a3b8]">Exibindo 200 de {filteredItems.length} itens.</p>
-        )}
+        <ReportGrid report={'cst-itens-' + activeModule} title="Itens Detalhados" rows={filteredItems.map((row, index) => ({ ...row, gridIndex: index }))} rowKey={row => row.gridIndex} columns={[
+            { id: 'produto', label: 'Produto', value: row => row.produto, width: 260 },
+            { id: 'ncm', label: 'NCM', value: row => row.ncm },
+            { id: 'cfop', label: 'CFOP', value: row => row.cfop },
+            { id: 'cClass', label: 'cClass', value: row => row.cClass },
+            { id: 'cst', label: 'CST', value: row => row.cst },
+            { id: 'aliquota', label: 'Alíq', value: row => row.aliquota, kind: 'number', format: value => Number(value).toFixed(2) + '%' },
+            { id: 'baseCalc', label: 'Base Calc', value: row => row.baseCalc, kind: 'currency', aggregate: 'sum', width: 175 },
+            { id: 'icms', label: 'ICMS', value: row => row.icms, kind: 'currency', aggregate: 'sum', width: 175 },
+            { id: 'valorTotal', label: 'Valor', value: row => row.valorTotal, kind: 'currency', aggregate: 'sum', width: 175 },
+          ]} />
+
       </div>
     </div>
   );

@@ -1,5 +1,7 @@
+import ReportHeading from '@/components/shared/ReportHeading';
+import ReportGrid from '@/components/shared/ReportGrid';
 import { useMemo, useRef, useState } from 'react';
-import { CheckCircle2, FolderOpen, Play, Save, Upload, XCircle } from 'lucide-react';
+import { FolderOpen, Play, Save, Upload } from 'lucide-react';
 import { useBK } from '@/context/BKContext';
 import { parseBKXml } from '@/parsers/bkParser';
 import type { BKPreviewItem } from '@/types/bk';
@@ -20,6 +22,12 @@ export default function BKImport() {
   const [progress, setProgress] = useState({ active: false, current: 0, total: 0, file: '', status: '' });
   const [message, setMessage] = useState('');
 
+  const previewRows = useMemo(() => preview.map(item => ({
+    ...item,
+    document: item.parsed?.kind === 'document' ? item.parsed.document : undefined,
+    date: item.parsed?.kind === 'document' ? item.parsed.document.issueDate
+      : item.parsed?.kind === 'event' ? item.parsed.event.date : undefined,
+  })), [preview]);
   const readyCount = useMemo(() => preview.filter((item) => ['pronta', 'atualizar', 'incluido'].includes(item.result)).length, [preview]);
 
   async function readFiles(fileList: FileList | null) {
@@ -104,7 +112,8 @@ export default function BKImport() {
     <div className="space-y-5">
       <section className="rounded-2xl border border-slate-700 bg-slate-900/70 p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div><h1 className="text-xl font-bold text-white">Importação XML</h1><p className="mt-1 text-sm text-slate-400">Leitura local em duas etapas. Nada é salvo antes da sua confirmação.</p></div>
+          <div><ReportHeading title={<> Importação XML </>}>
+            <p className="mt-1 text-sm text-slate-400">Leitura local em duas etapas. Nada é salvo antes da sua confirmação.</p></ReportHeading></div>
           <div className="flex flex-wrap gap-2">
             <button onClick={() => fileInput.current?.click()} className="bk-button"><Upload className="h-4 w-4" />Selecionar XMLs</button>
             <button onClick={() => folderInput.current?.click()} className="bk-button-secondary"><FolderOpen className="h-4 w-4" />Selecionar pasta N:\</button>
@@ -112,10 +121,10 @@ export default function BKImport() {
             <input ref={(node) => { folderInput.current = node; node?.setAttribute('webkitdirectory', ''); }} className="hidden" type="file" multiple onChange={(event) => readFiles(event.target.files)} />
           </div>
         </div>
-        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:max-w-xl">
+        <details open className="portal-grid-panel mt-4"><summary>Período da importação</summary><div className="mt-5 grid gap-3 sm:grid-cols-2 lg:max-w-xl">
           <label className="bk-label">Data inicial<input className="bk-input" type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
           <label className="bk-label">Data final<input className="bk-input" type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label>
-        </div>
+        </div></details>
       </section>
 
       {progress.active && <aside className="fixed bottom-5 right-5 z-[80] w-80 rounded-xl border border-sky-500/40 bg-slate-950 p-4 shadow-2xl">
@@ -132,14 +141,26 @@ export default function BKImport() {
           <div><h2 className="font-semibold text-white">Prévia da importação</h2><p className="text-xs text-slate-400">{preview.length} analisado(s), {readyCount} apto(s) para gravação</p></div>
           <button disabled={!readyCount} onClick={save} className="bk-button disabled:cursor-not-allowed disabled:opacity-40"><Save className="h-4 w-4" />Gravar notas e atualizações</button>
         </div>
-        <div className="overflow-x-auto">
-          <table className="bk-table min-w-[1100px]"><thead><tr><th>Arquivo</th><th>Tipo</th><th>Número</th><th>Emitente / fornecedor</th><th>Unidade</th><th>Data</th><th>CFOP</th><th>Categoria</th><th>Peso</th><th>Valor</th><th>Validação</th></tr></thead>
-          <tbody>{preview.length === 0 ? <tr><td colSpan={11} className="py-12 text-center text-slate-500">Selecione XMLs ou uma pasta para gerar a prévia.</td></tr> : preview.map((item) => {
-            const doc = item.parsed?.kind === 'document' ? item.parsed.document : undefined;
-            const unit = units.find((candidate) => candidate.id === doc?.unitId);
-            return <tr key={item.id}><td className="max-w-[220px] truncate" title={item.fileName}>{item.fileName}</td><td>{item.parsed?.kind === 'event' ? 'Evento fiscal' : 'NF-e'}</td><td>{doc?.number || '—'}</td><td>{doc?.issuerName || '—'}</td><td>{unit?.nome || '—'}</td><td>{(doc?.issueDate || (item.parsed?.kind === 'event' ? item.parsed.event.date : '')).slice(0, 10) || '—'}</td><td>{doc?.cfops.join(', ') || '—'}</td><td>{doc?.category || '—'}</td><td>{doc ? `${(doc.netWeight || doc.commercialQuantity).toLocaleString('pt-BR')} kg` : '—'}</td><td>{doc?.invoiceValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) || '—'}</td><td className="min-w-72 max-w-96"><div className={`flex items-center gap-1.5 ${item.result === 'inconsistencia' ? 'text-red-300' : item.result === 'registrado' || item.result === 'fora-periodo' ? 'text-slate-400' : 'text-emerald-300'}`}>{item.result === 'inconsistencia' ? <XCircle className="h-4 w-4 shrink-0" /> : <CheckCircle2 className="h-4 w-4 shrink-0" />}<span title={item.message}>{resultLabel[item.result]}</span></div><p className="mt-1 whitespace-normal text-xs text-slate-400">{item.message}</p>{item.requiresUnitConfirmation && <button type="button" onClick={() => confirmWithoutUnit(item.id)} className="bk-button-secondary mt-2 text-xs">Confirmar importação sem unidade</button>}</td></tr>;
-          })}</tbody></table>
-        </div>
+        <ReportGrid report="bk-importacao" title="Prévia da importação" rows={previewRows} rowKey={item => item.id}
+          emptyMessage="Selecione XMLs ou uma pasta para gerar a prévia."
+          columns={[
+            { id: 'file', label: 'Arquivo', value: item => item.fileName, width: 220 },
+            { id: 'kind', label: 'Tipo', value: item => item.parsed?.kind === 'event' ? 'Evento fiscal' : 'NF-e' },
+            { id: 'number', label: 'Número', value: item => item.document?.number },
+            { id: 'supplier', label: 'Emitente / fornecedor', value: item => item.document?.issuerName, width: 230 },
+            { id: 'unit', label: 'Unidade', value: item => units.find(unit => unit.id === item.document?.unitId)?.nome },
+            { id: 'date', label: 'Data', value: item => item.date, kind: 'date' },
+            { id: 'cfop', label: 'CFOP', value: item => item.document?.cfops.join(', ') },
+            { id: 'category', label: 'Categoria', value: item => item.document?.category },
+            { id: 'weight', label: 'Peso (kg)', value: item => item.document ? item.document.netWeight || item.document.commercialQuantity : undefined,
+              kind: 'number', aggregate: 'sum', width: 170 },
+            { id: 'amount', label: 'Valor', value: item => item.document?.invoiceValue, kind: 'currency', aggregate: 'sum', width: 170 },
+            { id: 'status', label: 'Validação', value: item => resultLabel[item.result], width: 185, render: item =>
+              <span title={item.message} className={item.result === 'inconsistencia' ? 'text-red-300' : 'text-slate-200'}>{resultLabel[item.result]}</span> },
+          ]}
+          details={item => <div className="space-y-2"><p>{item.message}</p>{item.requiresUnitConfirmation &&
+            <button type="button" onClick={() => confirmWithoutUnit(item.id)} className="bk-button-secondary text-xs">Confirmar importação sem unidade</button>}
+          </div>} />
       </section>
     </div>
   );

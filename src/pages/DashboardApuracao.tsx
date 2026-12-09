@@ -1,9 +1,8 @@
+import ReportHeading from '@/components/shared/ReportHeading';
 import { useMemo } from 'react';
 import { useBK } from '@/context/BKContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-
-const money = (value: number) => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+import ReportGrid from '@/components/shared/ReportGrid';
 
 export default function DashboardApuracao() {
   const { documents } = useBK();
@@ -22,10 +21,24 @@ export default function DashboardApuracao() {
   }, [documents]);
 
   return <div className="space-y-6 p-6">
-    <div><h1 className="text-2xl font-bold">Dashboard de Apuração</h1><p className="text-sm text-slate-400">Calculado automaticamente com as NF-e da base central; notas canceladas são desconsideradas.</p></div>
+    <div><ReportHeading title={<> Dashboard de Apuração </>}>
+            <p className="text-sm text-slate-400">Calculado automaticamente com as NF-e da base central; notas canceladas são desconsideradas.</p></ReportHeading></div>
     <Card><CardHeader><CardTitle>Resultado da Apuração</CardTitle></CardHeader><CardContent>
-      <Table><TableHeader><TableRow><TableHead>Empresa</TableHead><TableHead>Competência</TableHead><TableHead>Notas</TableHead><TableHead>Saídas</TableHead><TableHead>Produtos</TableHead><TableHead>ICMS</TableHead><TableHead>IPI</TableHead><TableHead>PIS</TableHead><TableHead>COFINS</TableHead><TableHead>Outros</TableHead></TableRow></TableHeader>
-      <TableBody>{rows.length ? rows.map((row) => <TableRow key={`${row.company}-${row.period}`}><TableCell>{row.company}</TableCell><TableCell>{row.period ? `${row.period.slice(5, 7)}/${row.period.slice(0, 4)}` : '—'}</TableCell><TableCell>{row.invoices}</TableCell><TableCell>{money(row.outputs)}</TableCell><TableCell>{money(row.products)}</TableCell><TableCell>{money(row.icms)}</TableCell><TableCell>{money(row.ipi)}</TableCell><TableCell>{money(row.pis)}</TableCell><TableCell>{money(row.cofins)}</TableCell><TableCell>{money(row.other)}</TableCell></TableRow>) : <TableRow><TableCell colSpan={10} className="py-10 text-center text-slate-400">Importe as NF-e uma única vez no BK para preencher a apuração.</TableCell></TableRow>}</TableBody></Table>
+      <ReportGrid report="apuracao" title="Resultado da Apuração"
+        rows={rows.map((row, index) => ({ ...row, gridId: index }))} rowKey={row => row.gridId}
+        emptyMessage="Importe as NF-e uma única vez no BK para preencher a apuração." columns={[
+          { id: 'company', label: 'Empresa', value: row => row.company, width: 260 },
+          { id: 'period', label: 'Competência', value: row => row.period ? row.period + '-01' : undefined, kind: 'date',
+            format: value => value ? String(value).slice(5, 7) + '/' + String(value).slice(0, 4) : '—' },
+          { id: 'invoices', label: 'Notas', value: row => row.invoices, kind: 'number', aggregate: 'sum' },
+          { id: 'outputs', label: 'Saídas', value: row => row.outputs, kind: 'currency', aggregate: 'sum', width: 175 },
+          { id: 'products', label: 'Produtos', value: row => row.products, kind: 'currency', aggregate: 'sum', width: 175 },
+          { id: 'icms', label: 'ICMS', value: row => row.icms, kind: 'currency', aggregate: 'sum', width: 175 },
+          { id: 'ipi', label: 'IPI', value: row => row.ipi, kind: 'currency', aggregate: 'sum', width: 175 },
+          { id: 'pis', label: 'PIS', value: row => row.pis, kind: 'currency', aggregate: 'sum', width: 175 },
+          { id: 'cofins', label: 'COFINS', value: row => row.cofins, kind: 'currency', aggregate: 'sum', width: 175 },
+          { id: 'other', label: 'Outros', value: row => row.other, kind: 'currency', aggregate: 'sum', width: 175 },
+        ]} />
     </CardContent></Card>
   </div>;
 }

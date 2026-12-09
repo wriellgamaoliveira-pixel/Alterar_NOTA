@@ -50,12 +50,12 @@ try {
   assert.equal(await config.getByRole('button', { name: 'Escolher pasta do BK' }).count(), 0);
   const manual = await open('/movimentacoes-bancarias/manual');
   await manual.getByLabel('Data', { exact: true }).fill('2026-12-02');
-  await manual.getByLabel('Histórico').fill('Movimentação fictícia');
-  await manual.getByLabel('Valor (R$)').fill('123.45');
+  await manual.getByLabel('Histórico', { exact: true }).fill('Movimentação fictícia');
+  await manual.getByLabel('Valor (R$)', { exact: true }).fill('123.45');
   await manual.getByRole('button', { name: 'Adicionar ao rascunho' }).click();
   await manual.getByRole('cell', { name: 'Movimentação fictícia' }).waitFor();
   assert.equal(await manual.getByRole('cell', { name: 'Movimentação fictícia' }).count(), 1);
-  assert.equal(await manual.getByRole('cell', { name: /123,45/ }).count(), 1);
+  assert.equal(await manual.locator('tbody').getByRole('cell', { name: /123,45/ }).count(), 1);
   assert.deepEqual(await manual.evaluate(() => window.calls), []);
   await manual.getByRole('link', { name: 'Leitura de extrato', exact: true }).click();
   await manual.getByText('Aguardando definição do formato', { exact: true }).waitFor();

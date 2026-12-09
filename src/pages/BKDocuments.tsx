@@ -1,4 +1,6 @@
-import { Fragment, useMemo, useState } from 'react';
+import ReportHeading from '@/components/shared/ReportHeading';
+import ReportGrid, { type GridColumn } from '@/components/shared/ReportGrid';
+import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Download, Eye, FileOutput, History, MoreHorizontal, Plus, Printer, Search, Trash2, X } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 import { useBK } from '@/context/BKContext';
@@ -19,6 +21,15 @@ const printDanfe = (item: BKDocument) => { void legacyPrintDanfe; openDanfe(item
 const today = new Date();
 const initialPeriod = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-01`;
 const finalPeriod = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate()).padStart(2, '0')}`;
+
+const referenceColumns: GridColumn<BKDocument>[] = [
+  { id: 'number', label: 'Número', value: item => item.number },
+  { id: 'key', label: 'Chave', value: item => item.accessKey, width: 180 },
+  { id: 'recipient', label: 'Destinatário', value: item => item.recipientName, width: 200 },
+  { id: 'date', label: 'Emissão', value: item => item.issueDate, kind: 'date' },
+  { id: 'weight', label: 'Peso (kg)', value: item => item.netWeight || item.commercialQuantity, kind: 'number', aggregate: 'sum' },
+  { id: 'value', label: 'Valor', value: item => item.invoiceValue, kind: 'currency', aggregate: 'sum', width: 175 },
+];
 
 function FiscalStatusFilter({ value, onChange }: { value: FiscalStatus[]; onChange: (value: FiscalStatus[]) => void }) {
   const options: Array<{ value: FiscalStatus; label: string }> = [{ value: 'autorizada', label: 'Autorizadas' }, { value: 'cancelada', label: 'Canceladas' }, { value: 'pendente', label: 'Pendentes' }];
@@ -43,10 +54,9 @@ export default function BKDocuments() {
   const category = (params.category || 'remessa') as BKCategory;
   const { documents, units, deadlineDays, warningDays, saveDocument, deleteDocuments } = useBK();
   const [search, setSearch] = useState(''); const [unit, setUnit] = useState('all'); const [fiscal, setFiscal] = useState<FiscalStatus[]>([]); const [link, setLink] = useState('all'); const [averb, setAverb] = useState('all');
-  const [column, setColumn] = useState('all'); const [columnValue, setColumnValue] = useState(''); const [selected, setSelected] = useState<string[]>([]); const [expanded, setExpanded] = useState<string[]>([]); const [active, setActive] = useState<BKDocument>(); const [history, setHistory] = useState<BKDocument>(); const [manual, setManual] = useState(false); const [indicators, setIndicators] = useState(false); const [message, setMessage] = useState('');
+  const [column, setColumn] = useState('all'); const [columnValue, setColumnValue] = useState(''); const [selected, setSelected] = useState<string[]>([]); const [active, setActive] = useState<BKDocument>(); const [history, setHistory] = useState<BKDocument>(); const [manual, setManual] = useState(false); const [indicators, setIndicators] = useState(false); const [message, setMessage] = useState('');
   const [dateFrom, setDateFrom] = useState(initialPeriod); const [dateTo, setDateTo] = useState(finalPeriod);
   const [query, setQuery] = useState<{ category: BKCategory; dateFrom: string; dateTo: string; search: string; unit: string; fiscal: FiscalStatus[]; link: string; averb: string; column: string; columnValue: string }>();
-  const [pageSize, setPageSize] = useState(50); const [page, setPage] = useState(1);
 
   const exportDocuments = useMemo(() => query ? documents.filter((item) => item.category === 'exportacao' && item.fiscalStatus !== 'cancelada') : [], [documents, query]);
   const exportReferenceMap = useMemo(() => { const map = new Map<string, BKDocument[]>(); exportDocuments.forEach((item) => item.references.forEach((reference) => map.set(reference, [...(map.get(reference) || []), item]))); return map; }, [exportDocuments]);
@@ -56,6 +66,12 @@ export default function BKDocuments() {
     if (item.fiscalStatus === 'cancelada') return 'Cancelada'; if (referencesFor(item).length) return 'Averbada';
     const today = new Date(); today.setHours(0, 0, 0, 0); const limit = deadline(item); limit.setHours(0, 0, 0, 0); const diff = Math.round((limit.getTime() - today.getTime()) / 86400000);
     if (diff < 0) return 'Vencida'; if (diff === 0) return 'No limite do prazo'; if (diff <= warningDays) return 'Perto de vencer'; return 'No prazo';
+  }
+  function remitColumns(): GridColumn<BKDocument>[] {
+    return [
+      { id: 'deadline', label: 'Data limite', value: item => deadline(item).toISOString(), kind: 'date' },
+      { id: 'deadline-status', label: 'Situação prazo', value: item => deadlineState(item) },
+    ];
   }
   const activeQuery = query?.category === category ? query : undefined;
   const allMatching = useMemo(() => documents.filter((item) => {
@@ -72,9 +88,6 @@ export default function BKDocuments() {
     if (activeQuery.columnValue) { const values: Record<string, string> = { number: item.number, issuer: item.issuerName, recipient: item.recipientName, key: item.accessKey, cfop: item.cfops.join(' ') }; if (activeQuery.column !== 'all' && !values[activeQuery.column]?.toLowerCase().includes(activeQuery.columnValue.toLowerCase())) return false; }
     return true;
   }), [activeQuery, category, documents, exportReferenceMap]);
-  const pageCount = Math.max(1, Math.ceil(allMatching.length / pageSize));
-  const safePage = Math.min(page, pageCount);
-  const filtered = allMatching.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const selectedDocs = selected.length ? allMatching.filter((item) => selected.includes(item.id)) : allMatching;
   const weightFiltered = allMatching.reduce((sum, item) => sum + (item.netWeight || item.commercialQuantity), 0);
@@ -97,12 +110,12 @@ export default function BKDocuments() {
   const cards = (() => {
     if (category !== 'remessa') return [];
     const groups = [
-      { label: 'Exportação averbada', color: 'bg-emerald-700', items: filtered.filter((item) => referencesFor(item).length) },
-      { label: 'Pendente fora do prazo', color: 'bg-red-600', items: filtered.filter((item) => deadlineState(item) === 'Vencida') },
-      { label: 'Pendente ainda no prazo', color: 'bg-orange-500', items: filtered.filter((item) => ['No prazo', 'Perto de vencer', 'No limite do prazo'].includes(deadlineState(item))) },
-      { label: 'Cancelada', color: 'bg-slate-500', items: filtered.filter((item) => item.fiscalStatus === 'cancelada') },
+      { label: 'Exportação averbada', color: 'bg-emerald-700', items: allMatching.filter((item) => referencesFor(item).length) },
+      { label: 'Pendente fora do prazo', color: 'bg-red-600', items: allMatching.filter((item) => deadlineState(item) === 'Vencida') },
+      { label: 'Pendente ainda no prazo', color: 'bg-orange-500', items: allMatching.filter((item) => ['No prazo', 'Perto de vencer', 'No limite do prazo'].includes(deadlineState(item))) },
+      { label: 'Cancelada', color: 'bg-slate-500', items: allMatching.filter((item) => item.fiscalStatus === 'cancelada') },
     ];
-    const total = filtered.reduce((sum, item) => sum + item.invoiceValue, 0);
+    const total = allMatching.reduce((sum, item) => sum + item.invoiceValue, 0);
     return groups.map((group) => ({ ...group, value: group.items.reduce((sum, item) => sum + item.invoiceValue, 0), weight: group.items.reduce((sum, item) => sum + (item.netWeight || item.commercialQuantity), 0), percentage: total ? group.items.reduce((sum, item) => sum + item.invoiceValue, 0) / total * 100 : 0 }));
   })();
 
@@ -114,14 +127,65 @@ export default function BKDocuments() {
   }
 
   return <div className="space-y-4">
-    <section className="rounded-xl border border-sky-500/30 bg-slate-900/80 p-4"><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[170px_170px_170px_1fr_auto]"><label className="bk-label">Data inicial<input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className="bk-input" /></label><label className="bk-label">Data final<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className="bk-input" /></label><label className="bk-label">Registros por página<select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} className="bk-input">{[10,20,50,100,200,500,1000,2000,5000].map((value) => <option key={value} value={value}>{value}</option>)}</select></label><div className="self-end text-xs text-slate-400">A quantidade limita somente a tela. O Excel sempre recebe todos os registros da consulta.</div><button onClick={() => { setQuery({ category, dateFrom, dateTo, search, unit, fiscal: [...fiscal], link, averb, column, columnValue }); setPage(1); setSelected([]); }} className="bk-button self-end"><Search className="h-4 w-4" />Consultar banco</button></div></section>
-    <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-xl font-bold text-white">{CATEGORY_LABELS[category]}</h1><p className="mt-1 text-sm text-slate-400">Departamento calculado sobre a base central de NF-e. A nota não é copiada nem salva novamente.</p></div><div className="flex gap-2"><button onClick={() => setManual(true)} className="bk-button-secondary"><Plus className="h-4 w-4" />Incluir manual</button><button onClick={() => void downloadExcel(selectedDocs.length ? selectedDocs : filtered)} className="bk-button"><Download className="h-4 w-4" />Excel filtrado</button></div></div>
+    <details open className="portal-grid-panel"><summary>Filtros de documentos</summary><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[170px_170px_170px_1fr_auto]"><label className="bk-label">Data inicial<input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className="bk-input" /></label><label className="bk-label">Data final<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className="bk-input" /></label><div className="self-end text-xs text-slate-400">A quantidade limita somente a tela. O Excel sempre recebe todos os registros da consulta.</div><button onClick={() => { setQuery({ category, dateFrom, dateTo, search, unit, fiscal: [...fiscal], link, averb, column, columnValue });  setSelected([]); }} className="bk-button self-end"><Search className="h-4 w-4" />Consultar banco</button></div></details>
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><ReportHeading title={<> {CATEGORY_LABELS[category]} </>}>
+            <p className="mt-1 text-sm text-slate-400">Departamento calculado sobre a base central de NF-e. A nota não é copiada nem salva novamente.</p></ReportHeading></div><div className="flex gap-2"><button onClick={() => setManual(true)} className="bk-button-secondary"><Plus className="h-4 w-4" />Incluir manual</button><button onClick={() => void downloadExcel(selectedDocs.length ? selectedDocs : allMatching)} className="bk-button"><Download className="h-4 w-4" />Excel fiscal BK</button></div></div>
     {category === 'remessa' && <section className="rounded-xl border border-slate-700 bg-slate-900/70"><button onClick={() => setIndicators(!indicators)} className="flex w-full items-center justify-between p-4 text-left font-semibold text-white">Indicadores de Averbação {indicators ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</button>{indicators && <div className="grid gap-3 border-t border-slate-700 p-4 sm:grid-cols-2 lg:grid-cols-4">{cards.map((card) => <div key={card.label} className="rounded-xl border border-slate-700 bg-slate-950/60 p-4"><div className={`mb-3 h-1.5 rounded ${card.color}`} /><p className="text-xs font-semibold text-slate-300">{card.label}</p><p className="mt-1 text-lg font-bold text-white">{money(card.value)}</p><p className="text-xs text-slate-400">{card.percentage.toFixed(1)}% · {card.items.length} nota(s) · {number(card.weight)} kg</p></div>)}</div>}</section>}
     <section className="rounded-xl border border-slate-700 bg-slate-900/70 p-4"><div className="grid gap-2 md:grid-cols-2 xl:grid-cols-7"><label className="relative xl:col-span-2"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" /><input className="bk-input pl-9" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Número, fornecedor, chave ou CFOP" /></label><select className="bk-input" value={link} onChange={(e) => setLink(e.target.value)}><option value="all">Todos os vínculos</option><option value="linked">Vinculadas</option><option value="available">Disponíveis</option></select><select className="bk-input" value={unit} onChange={(e) => setUnit(e.target.value)}><option value="all">Todas as unidades</option>{units.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}</select><FiscalStatusFilter value={fiscal} onChange={setFiscal} />{category === 'remessa' && <select className="bk-input" value={averb} onChange={(e) => setAverb(e.target.value)}><option value="all">Toda averbação</option><option value="averbada">Averbadas</option><option value="nao-averbada">Não averbadas</option><option value="cancelada">Canceladas</option></select>}<select className="bk-input" value={column} onChange={(e) => setColumn(e.target.value)}><option value="all">Filtro por coluna</option><option value="number">Número</option><option value="issuer">Fornecedor</option><option value="recipient">Destinatário</option><option value="key">Chave</option><option value="cfop">CFOP</option></select><input className="bk-input" disabled={column === 'all'} value={columnValue} onChange={(e) => setColumnValue(e.target.value)} placeholder="Valor da coluna" /></div>{category === 'remessa' && <p className="mt-3 text-xs text-slate-400">Peso filtrado: <strong className="text-sky-300">{number(weightFiltered)} kg</strong> · Total geral: <strong className="text-white">{number(weightTotal)} kg</strong></p>}</section>
     {message && <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm text-sky-100">{message}</div>}
-    {activeQuery && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-900/70 px-4 py-2 text-sm text-slate-300"><span>{allMatching.length} registro(s) encontrado(s) · Página {Math.min(page, pageCount)} de {pageCount}</span><div className="flex gap-2"><button disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))} className="bk-button-secondary disabled:opacity-40">Anterior</button><button disabled={page >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))} className="bk-button-secondary disabled:opacity-40">Próxima</button></div></div>}
     {selected.length > 0 && <div className="flex items-center justify-between rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-100"><span>{selected.length} selecionado(s)</span><button onClick={() => remove(selected)} className="flex items-center gap-1"><Trash2 className="h-4 w-4" />Excluir em lote</button></div>}
-    <section className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/70"><div className="overflow-x-auto"><table className="bk-table min-w-[1500px]"><thead><tr><th>Ações</th><th><input type="checkbox" checked={filtered.length > 0 && selected.length === filtered.length} onChange={(e) => setSelected(e.target.checked ? filtered.map((item) => item.id) : [])} /></th><th>Número</th><th>Fornecedor</th><th>Unidade emitente</th><th>Chave</th><th>Emissão</th>{category === 'remessa' && <><th>Data limite</th><th>Situação prazo</th></>}<th>CFOP</th><th>Tipo</th><th>Situação fiscal</th><th>Averbação</th><th>Referências</th><th>Peso</th><th>Valor</th><th>Origem</th><th>Embarque</th></tr></thead><tbody>{filtered.length === 0 ? <tr><td colSpan={20} className="py-12 text-center text-slate-500">Nenhum documento encontrado nesta categoria.</td></tr> : filtered.map((item) => { const refs = referencesFor(item); const isExpanded = expanded.includes(item.id); return <Fragment key={item.id}><tr><td><div className="flex gap-1"><button title="Visualizar" onClick={() => setActive(item)} className="bk-icon"><Eye className="h-3.5 w-3.5" /></button><button title="DANFE" onClick={() => printDanfe(item)} className="bk-icon"><Printer className="h-3.5 w-3.5" /></button><button title="Histórico" onClick={() => setHistory(item)} className="bk-icon"><History className="h-3.5 w-3.5" /></button><button title="Excluir" onClick={() => remove([item.id])} className="bk-icon"><MoreHorizontal className="h-3.5 w-3.5" /></button></div></td><td><input type="checkbox" checked={selected.includes(item.id)} onChange={(e) => setSelected((current) => e.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} /></td><td className="font-semibold text-white">{item.number}</td><td>{item.issuerName}</td><td>{units.find((candidate) => candidate.id === item.unitId)?.nome || '—'}</td><td className="max-w-40 truncate font-mono" title={item.accessKey}>{item.accessKey || 'Manual'}</td><td>{date(item.issueDate)}</td>{category === 'remessa' && <><td>{date(deadline(item).toISOString())}</td><td>{deadlineState(item)}</td></>}<td>{item.cfops.join(', ')}</td><td>{item.operationType === 'saida' ? 'Saída' : 'Entrada'}</td><td><span className={`bk-status bk-status-${item.fiscalStatus}`}>{statusLabel[item.fiscalStatus]}</span></td><td>{category === 'remessa' ? (refs.length ? 'Averbada' : item.fiscalStatus === 'cancelada' ? 'Cancelada' : 'Não averbada') : '—'}</td><td>{refs.length ? <button onClick={() => setExpanded((current) => isExpanded ? current.filter((id) => id !== item.id) : [...current, item.id])} className="flex items-center gap-1 text-sky-300">{isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}{refs.length}</button> : item.references.length}</td><td>{number(item.netWeight || item.commercialQuantity)} kg</td><td>{money(item.invoiceValue)}</td><td>{item.manual ? 'Manual' : item.sourceFile}</td><td>{item.shipmentId || 'Disponível'}</td></tr>{isExpanded && <tr><td colSpan={20} className="bg-slate-950/70 p-4"><p className="mb-2 font-semibold text-sky-200">Notas de exportação referenciadoras</p><table className="bk-table"><thead><tr><th>Número</th><th>Chave</th><th>Destinatário</th><th>Emissão</th><th>Peso</th><th>Valor</th></tr></thead><tbody>{refs.map((ref) => <tr key={ref.id}><td>{ref.number}</td><td className="font-mono">{ref.accessKey}</td><td>{ref.recipientName}</td><td>{date(ref.issueDate)}</td><td>{number(ref.netWeight || ref.commercialQuantity)} kg</td><td>{money(ref.invoiceValue)}</td></tr>)}</tbody></table></td></tr>}</Fragment>; })}</tbody></table></div></section>
+    <div className="portal-grid-panel">
+      <ReportGrid key={category} report={'bk-documentos-' + category} title={CATEGORY_LABELS[category]}
+        rows={allMatching} rowKey={item => item.id} emptyMessage="Nenhum documento encontrado nesta categoria."
+        columns={[
+          { id: 'actions', label: 'Ações', action: true, value: () => '', width: 135, render: item => <div className="flex gap-1">
+            <button type="button" title="Visualizar" aria-label="Visualizar" onClick={() => setActive(item)}><Eye size={14} /></button>
+            <button type="button" title="DANFE" aria-label="DANFE" onClick={() => printDanfe(item)}><Printer size={14} /></button>
+            <button type="button" title="Histórico" aria-label="Histórico" onClick={() => setHistory(item)}><History size={14} /></button>
+            <button type="button" title="Excluir" aria-label="Excluir" onClick={() => remove([item.id])}><MoreHorizontal size={14} /></button>
+          </div> },
+          { id: 'selection', label: 'Seleção', action: true, value: () => '', width: 75,
+            heading: pageRows => <input type="checkbox" aria-label="Selecionar documentos da página"
+              checked={pageRows.length > 0 && pageRows.every(row => selected.includes(row.id))}
+              onChange={event => {
+                const ids = new Set(pageRows.map(row => row.id));
+                const checked = event.target.checked;
+                setSelected(current => checked ? [...new Set([...current, ...ids])] : current.filter(id => !ids.has(id)));
+              }} />,
+            render: item => <input type="checkbox" aria-label={'Selecionar NF-e ' + item.number} checked={selected.includes(item.id)}
+              onChange={event => {
+                const checked = event.target.checked;
+                setSelected(current => checked ? [...current, item.id] : current.filter(id => id !== item.id));
+              }} /> },
+          { id: 'number', label: 'Número', value: item => item.number },
+          { id: 'supplier', label: 'Fornecedor', value: item => item.issuerName, width: 210 },
+          { id: 'unit', label: 'Unidade emitente', value: item => units.find(unit => unit.id === item.unitId)?.nome || '—' },
+          { id: 'key', label: 'Chave', value: item => item.accessKey || 'Manual', width: 185 },
+          { id: 'date', label: 'Emissão', value: item => item.issueDate, kind: 'date' },
+          ...(category === 'remessa' ? remitColumns() : []),
+          { id: 'cfop', label: 'CFOP', value: item => item.cfops.join(', ') },
+          { id: 'type', label: 'Tipo', value: item => item.operationType === 'saida' ? 'Saída' : 'Entrada' },
+          { id: 'fiscal', label: 'Situação fiscal', value: item => statusLabel[item.fiscalStatus], render: item =>
+            <span className={'bk-status bk-status-' + item.fiscalStatus}>{statusLabel[item.fiscalStatus]}</span> },
+          { id: 'registration', label: 'Averbação', value: item => category !== 'remessa' ? '—' :
+            referencesFor(item).length ? 'Averbada' : item.fiscalStatus === 'cancelada' ? 'Cancelada' : 'Não averbada' },
+          { id: 'refs', label: 'Referências', value: item => referencesFor(item).length || item.references.length, kind: 'number' },
+          { id: 'weight', label: 'Peso', value: item => item.netWeight || item.commercialQuantity,
+            kind: 'number', aggregate: 'sum', width: 175, format: value => value == null ? '—' : number(Number(value)) + ' kg' },
+          { id: 'value', label: 'Valor', value: item => item.invoiceValue, kind: 'currency', aggregate: 'sum', width: 175 },
+          { id: 'source', label: 'Origem', value: item => item.manual ? 'Manual' : item.sourceFile },
+          { id: 'shipping', label: 'Embarque', value: item => item.shipmentId || 'Disponível' },
+        ]}
+        details={item => {
+          const references = referencesFor(item);
+          return references.length ? <ReportGrid report={'bk-referencias-' + category} title="Notas de exportação referenciadoras"
+            rows={references} rowKey={row => row.id} columns={referenceColumns} /> : <dl className="portal-grid-record">
+              <div><dt>Emitente</dt><dd>{item.issuerName}</dd></div>
+              <div><dt>Chave</dt><dd>{item.accessKey || 'Manual'}</dd></div>
+              <div><dt>Referências do XML</dt><dd>{item.references.join(', ') || '—'}</dd></div>
+            </dl>;
+        }} />
+    </div>
     {active && <Modal title={`NF-e ${active.number}`} onClose={() => setActive(undefined)}><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[['Chave', active.accessKey], ['Emitente', active.issuerName], ['Destinatário', active.recipientName], ['Natureza', active.operationNature], ['Emissão', dateTime(active.issueDate)], ['Protocolo', active.authorizationProtocol || '—'], ['CFOP', active.cfops.join(', ')], ['Peso líquido', `${number(active.netWeight)} kg`], ['Valor', money(active.invoiceValue)]].map(([label, value]) => <div key={label} className="rounded-lg border border-slate-700 bg-slate-950/50 p-3"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 break-all text-sm text-slate-200">{value}</p></div>)}</div><button onClick={() => printDanfe(active)} className="bk-button mt-5"><FileOutput className="h-4 w-4" />Visualizar DANFE</button></Modal>}
     {history && <Modal title={`Histórico fiscal — NF-e ${history.number}`} onClose={() => setHistory(undefined)}><div className="mb-4 grid gap-3 sm:grid-cols-3"><div className="rounded-lg bg-slate-950 p-3"><p className="text-xs text-slate-500">Situação atual</p><p className="font-semibold text-white">{statusLabel[history.fiscalStatus]}</p></div><div className="rounded-lg bg-slate-950 p-3"><p className="text-xs text-slate-500">Eventos</p><p className="font-semibold text-white">{history.events.length}</p></div><div className="rounded-lg bg-slate-950 p-3"><p className="text-xs text-slate-500">Chave resumida</p><p className="font-mono text-sm text-white">{history.accessKey ? `${history.accessKey.slice(0, 8)}…${history.accessKey.slice(-8)}` : 'Manual'}</p></div></div><div className="space-y-3 border-l-2 border-slate-700 pl-5">{[...history.events].sort((a,b) => Date.parse(b.date) - Date.parse(a.date)).map((event) => <div key={event.id} className="relative rounded-lg border border-slate-700 bg-slate-950/60 p-4 before:absolute before:-left-[27px] before:top-5 before:h-3 before:w-3 before:rounded-full before:bg-sky-400"><p className="font-semibold text-white">{dateTime(event.date)} — {event.type === 'autorizacao' ? 'Autorizada' : event.type === 'cancelamento' ? 'Cancelada' : 'Outro evento'}</p><p className="mt-1 text-xs text-slate-400">Protocolo: {event.protocol || '—'} · Status SEFAZ: {event.sefazCode || '—'}</p>{event.reason && <p className="mt-2 text-sm text-slate-300">{event.reason}</p>}<p className="mt-2 text-xs text-slate-500">Arquivo: {event.sourceFile}</p></div>)}{!history.events.length && <p className="text-slate-500">Documento manual sem eventos fiscais.</p>}</div></Modal>}
     {manual && <Modal title="Incluir NF-e manualmente" onClose={() => setManual(false)}><form onSubmit={createManual} className="grid gap-4 sm:grid-cols-2"><label className="bk-label">Número<input required name="number" className="bk-input" /></label><label className="bk-label">Data de emissão<input required name="date" type="date" className="bk-input" /></label><label className="bk-label">Fornecedor / emitente<input required name="issuer" className="bk-input" /></label><label className="bk-label">Unidade emitente<select required name="unit" className="bk-input"><option value="">Selecione</option>{units.map((item) => <option key={item.id} value={item.id}>{item.nome} — {item.cidade}/{item.uf}</option>)}</select></label><label className="bk-label sm:col-span-2">Chave da nota (44 dígitos)<input name="key" maxLength={54} className="bk-input" /></label><label className="bk-label">CFOP<input required name="cfop" maxLength={4} className="bk-input" /></label><label className="bk-label">Peso do produto (kg)<input name="weight" type="number" step="0.001" className="bk-input" /></label><label className="bk-label">Valor da nota (R$)<input required name="value" type="number" step="0.01" className="bk-input" /></label><div className="flex justify-end gap-2 sm:col-span-2"><button type="button" onClick={() => setManual(false)} className="bk-button-secondary">Cancelar</button><button className="bk-button"><Plus className="h-4 w-4" />Salvar documento</button></div></form></Modal>}

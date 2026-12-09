@@ -1,3 +1,5 @@
+import ReportHeading from '@/components/shared/ReportHeading';
+import ReportGrid from '@/components/shared/ReportGrid';
 import { useState, useCallback, useMemo } from 'react';
 import { useModule } from '@/context/ModuleContext';
 import { processZipFile } from '@/parsers/zipProcessor';
@@ -146,8 +148,8 @@ export default function ResumoImposto() {
     return (
       <div className="mx-auto max-w-[1200px] px-6 py-8">
         <div className="mb-6">
-          <h1 className="text-2xl font-bold text-[#f1f5f9]">Relatório por Imposto</h1>
-          <p className="text-sm text-[#94a3b8]">A base central ainda não possui notas deste módulo.</p>
+          <ReportHeading title={<> Relatório por Imposto </>}>
+            <p className="text-sm text-[#94a3b8]">A base central ainda não possui notas deste módulo.</p></ReportHeading>
         </div>
         <div className="mb-5 grid gap-3 rounded-xl border border-sky-500/30 bg-[#1e293b] p-4 sm:grid-cols-[180px_180px_180px_auto]"><label className="text-xs text-[#94a3b8]">Data inicial<input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white" /></label><label className="text-xs text-[#94a3b8]">Data final<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white" /></label><label className="text-xs text-[#94a3b8]">Quantidade na tela<select value={limit} onChange={(event) => setLimit(Number(event.target.value))} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white">{[10,20,50,100,200,500,1000,2000,5000].map((value) => <option key={value}>{value}</option>)}</select></label><button onClick={() => setCentralNotas(bkDocumentsToNotas(documents.filter((item) => { const issueDay = item.issueDate.slice(0, 10); return activeModule === 'nfe' && (!dateFrom || issueDay >= dateFrom) && (!dateTo || issueDay <= dateTo); }).slice(0, limit)))} className="self-end rounded-lg bg-[#38bdf8] px-4 py-2 font-semibold text-[#0f172a]">Buscar no banco de dados</button></div>
         <UploadDropzone onFilesSelected={handleFiles} accept=".zip" label="Arraste um ZIP com XMLs aqui" sublabel="XMLs fiscais compactados em ZIP" />
@@ -164,8 +166,8 @@ export default function ResumoImposto() {
     <div className="mx-auto max-w-[1400px] px-6 py-8">
       <div className="mb-6 flex items-center justify-between print:hidden">
         <div>
-          <h1 className="text-2xl font-bold text-[#f1f5f9]">Relatório por Imposto</h1>
-          <p className="text-sm text-[#94a3b8]">{notas.length} notas da {centralNotas.length ? 'base central' : 'importação avulsa'}</p>
+          <ReportHeading title={<> Relatório por Imposto </>}>
+            <p className="text-sm text-[#94a3b8]">{notas.length} notas da {centralNotas.length ? 'base central' : 'importação avulsa'}</p></ReportHeading>
         </div>
         <div className="flex gap-2">
           <button onClick={() => window.print()} className="flex items-center gap-2 rounded-lg border border-[#334155] bg-[#1e293b] px-4 py-2 text-sm text-[#f1f5f9] hover:bg-[#334155]">
@@ -193,66 +195,27 @@ export default function ResumoImposto() {
             <input type="text" placeholder="Filtrar CST ou CFOP..." value={filter} onChange={e => setFilter(e.target.value)} className="w-full rounded-lg border border-[#334155] bg-[#0f172a] py-2 pl-9 pr-3 text-sm text-[#f1f5f9] placeholder-[#475569] focus:border-[#38bdf8] focus:outline-none sm:w-72" />
           </div>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-[#334155]">
-                <th className="py-2 text-left text-[#94a3b8]">CST ICMS</th>
-                <th className="py-2 text-left text-[#94a3b8]">CFOP</th>
-                <th className="py-2 text-left text-[#94a3b8]">Descrição</th>
-                <th className="py-2 text-right text-[#94a3b8]">Qtd</th>
-                <th className="py-2 text-right text-[#94a3b8]">Base Calc</th>
-                <th className="py-2 text-right text-[#94a3b8]">ICMS</th>
-                <th className="py-2 text-right text-[#94a3b8]">ICMS ST</th>
-                <th className="py-2 text-right text-[#94a3b8]">Valor Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredImpostos.map((item, idx) => (
-                <tr key={idx} className="border-b border-[#334155]/50 hover:bg-[#0f172a]/50">
-                  <td className="py-2 font-mono font-medium text-[#f59e0b]">{item.cstICMS}</td>
-                  <td className="py-2 font-mono text-[#38bdf8]">{item.cfop}</td>
-                  <td className="py-2 text-[#94a3b8]">{item.descricao}</td>
-                  <td className="py-2 text-right text-[#f1f5f9]">{item.quantidade}</td>
-                  <td className="py-2 text-right text-[#f1f5f9]">{formatCurrency(item.baseCalc)}</td>
-                  <td className="py-2 text-right font-medium text-[#ef4444]">{formatCurrency(item.valorICMS)}</td>
-                  <td className="py-2 text-right text-[#f59e0b]">{formatCurrency(item.valorICMSST)}</td>
-                  <td className="py-2 text-right font-medium text-[#22c55e]">{formatCurrency(item.valorTotal)}</td>
-                </tr>
-              ))}
-              {filteredImpostos.length === 0 && (
-                <tr><td colSpan={8} className="py-8 text-center text-[#94a3b8]">Nenhum resultado encontrado</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        <ReportGrid report={'imposto-resumo-' + activeModule} title="Tabela por CST ICMS + CFOP" rows={filteredImpostos.map((row, index) => ({ ...row, gridIndex: index }))} rowKey={row => row.gridIndex} columns={[
+            { id: 'cstICMS', label: 'CST ICMS', value: row => row.cstICMS },
+            { id: 'cfop', label: 'CFOP', value: row => row.cfop },
+            { id: 'descricao', label: 'Descrição', value: row => row.descricao, width: 260 },
+            { id: 'quantidade', label: 'Qtd', value: row => row.quantidade, kind: 'number', aggregate: 'sum', width: 175 },
+            { id: 'baseCalc', label: 'Base Calc', value: row => row.baseCalc, kind: 'currency', aggregate: 'sum', width: 175 },
+            { id: 'valorICMS', label: 'ICMS', value: row => row.valorICMS, kind: 'currency', aggregate: 'sum', width: 175 },
+            { id: 'valorICMSST', label: 'ICMS ST', value: row => row.valorICMSST, kind: 'currency', aggregate: 'sum', width: 175 },
+            { id: 'valorTotal', label: 'Valor Total', value: row => row.valorTotal, kind: 'currency', aggregate: 'sum', width: 175 },
+          ]} />
       </div>
 
       {retidos.length > 0 && (
         <div className="rounded-xl border border-[#334155] bg-[#1e293b] p-5">
           <h3 className="mb-4 text-sm font-semibold text-[#f1f5f9]">Impostos Retidos</h3>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-[#334155]">
-                  <th className="py-2 text-left text-[#94a3b8]">Tipo</th>
-                  <th className="py-2 text-right text-[#94a3b8]">Base Calc</th>
-                  <th className="py-2 text-right text-[#94a3b8]">Alíquota</th>
-                  <th className="py-2 text-right text-[#94a3b8]">Valor Retido</th>
-                </tr>
-              </thead>
-              <tbody>
-                {retidos.map((item, idx) => (
-                  <tr key={idx} className="border-b border-[#334155]/50 hover:bg-[#0f172a]/50">
-                    <td className="py-2 font-medium text-[#f1f5f9]">{item.tipo}</td>
-                    <td className="py-2 text-right text-[#f1f5f9]">{formatCurrency(item.baseCalc)}</td>
-                    <td className="py-2 text-right text-[#94a3b8]">{item.aliquota.toFixed(2)}%</td>
-                    <td className="py-2 text-right font-medium text-[#ef4444]">{formatCurrency(item.valor)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ReportGrid report={'imposto-retidos-' + activeModule} title="Impostos Retidos" rows={retidos.map((row, index) => ({ ...row, gridIndex: index }))} rowKey={row => row.gridIndex} columns={[
+            { id: 'tipo', label: 'Tipo', value: row => row.tipo },
+            { id: 'baseCalc', label: 'Base Calc', value: row => row.baseCalc, kind: 'currency', aggregate: 'sum', width: 175 },
+            { id: 'aliquota', label: 'Alíquota', value: row => row.aliquota, kind: 'number', format: value => Number(value).toFixed(2) + '%' },
+            { id: 'valor', label: 'Valor Retido', value: row => row.valor, kind: 'currency', aggregate: 'sum', width: 175 },
+          ]} />
         </div>
       )}
     </div>

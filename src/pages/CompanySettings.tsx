@@ -1,3 +1,5 @@
+import ReportHeading from '@/components/shared/ReportHeading';
+import ReportGrid from '@/components/shared/ReportGrid';
 import { useEffect, useRef, useState } from 'react';
 import { Building2, Download, Pencil, Plus, Save, Search } from 'lucide-react';
 import { saveAs } from 'file-saver';
@@ -60,7 +62,8 @@ export default function CompanySettings() {
   }
 
   return <div className="mx-auto max-w-6xl space-y-5 px-6 py-8">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="flex items-center gap-2 text-2xl font-bold text-white"><Building2 className="h-6 w-6 text-sky-400" />Dados da Empresa</h1><p className="mt-1 text-sm text-slate-400">Cadastro de empresas e unidades usado como referência pelo Portal Fiscal.</p></div><Link className="bk-button-secondary" to="/armazenamento">Banco e armazenamento</Link></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><ReportHeading title={<> <span className="inline-flex items-center gap-2"><Building2 className="h-6 w-6 text-sky-400" />Dados da Empresa</span> </>}>
+            <p className="mt-1 text-sm text-slate-400">Cadastro de empresas e unidades usado como referência pelo Portal Fiscal.</p></ReportHeading></div><Link className="bk-button-secondary" to="/armazenamento">Banco e armazenamento</Link></div>
     <section className="rounded-xl border border-slate-700 bg-slate-900/70 p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold text-white">{company.id ? 'Editar empresa / unidade' : 'Nova empresa / unidade'}</h2><button type="button" disabled={saving} onClick={() => changeCompany(emptyCompany())} className="bk-button-secondary"><Plus size={16} />Novo cadastro</button></div>
       <form onSubmit={save} className="space-y-4">
@@ -73,6 +76,15 @@ export default function CompanySettings() {
       {message && <p role="status" className="mt-4 rounded-lg border border-sky-500/30 bg-sky-500/10 p-3 text-sm text-sky-100">{message}</p>}
       {storageError && <p role="alert" className="mt-3 text-sm text-red-300">{storageError}</p>}
     </section>
-    <section className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/70"><div className="flex flex-wrap items-center justify-between gap-3 p-4"><h2 className="font-semibold text-white">Empresas / unidades cadastradas ({units.length})</h2><button disabled={!units.length} onClick={() => exportCsv(units)} className="bk-button-secondary disabled:opacity-50"><Download size={16} />Exportar cadastro CSV</button></div><div className="overflow-x-auto"><table className="bk-table min-w-[760px]"><thead><tr><th>Ação</th><th>CNPJ</th><th>Unidade</th><th>Razão social</th><th>Cidade / UF</th><th>E-mail</th></tr></thead><tbody>{units.map((unit) => <tr key={unit.id}><td><button disabled={saving} onClick={() => changeCompany({ ...unit, razaoSocial: unit.razaoSocial || '' })} className="bk-icon" aria-label={`Editar ${unit.nome}`}><Pencil size={16} /></button></td><td className="font-mono">{unit.cnpj}</td><td>{unit.nome}</td><td>{unit.razaoSocial || 'Não informada'}</td><td>{unit.cidade} / {unit.uf}</td><td>{unit.email || '—'}</td></tr>)}{!units.length && <tr><td colSpan={6} className="py-10 text-center text-slate-500">Nenhuma empresa cadastrada.</td></tr>}</tbody></table></div></section>
+    <section className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/70"><div className="flex flex-wrap items-center justify-between gap-3 p-4"><h2 className="font-semibold text-white">Empresas / unidades cadastradas ({units.length})</h2><button disabled={!units.length} onClick={() => exportCsv(units)} className="bk-button-secondary disabled:opacity-50"><Download size={16} />Exportar cadastro CSV</button></div><ReportGrid report="cadastro-empresas" title="Empresas cadastradas" rows={units} rowKey={row => row.id}
+      emptyMessage="Nenhuma empresa cadastrada." columns={[
+        { id: 'edit', label: 'Ação', value: () => '', action: true, width: 80, render: unit =>
+          <button type="button" disabled={saving} onClick={() => changeCompany({ ...unit, razaoSocial: unit.razaoSocial || '' })} className="bk-icon" aria-label={'Editar ' + unit.nome}><Pencil size={14} /></button> },
+        { id: 'cnpj', label: 'CNPJ', value: row => row.cnpj, width: 150 },
+        { id: 'nome', label: 'Unidade', value: row => row.nome },
+        { id: 'razao', label: 'Razão social', value: row => row.razaoSocial || 'Não informada', width: 210 },
+        { id: 'cidade', label: 'Cidade / UF', value: row => [row.cidade, row.uf].filter(Boolean).join(' / '), width: 160 },
+        { id: 'email', label: 'E-mail', value: row => row.email || '—', width: 190 },
+      ]} /></section>
   </div>;
 }
