@@ -61,6 +61,7 @@ function App() {
             <Route path="/bk" element={<BKShell />}>
               <Route index element={<BKImport />} />
               <Route path="importacao" element={<BKImport />} />
+              <Route path="entradas/notas" element={<section className="rounded-2xl border border-slate-700 bg-slate-900 p-5"><h1 className="text-xl font-bold text-white">Notas de entrada</h1><p className="mt-2 text-sm text-slate-300">Em desenvolvimento</p></section>} />
               <Route path=":category" element={<BKDocuments />} />
               <Route path="configuracao" element={<BKConfigPage />} />
             </Route>

@@ -1,4 +1,4 @@
-import { Home, FileText, BarChart3, Receipt, Edit3, FolderTree, Landmark, ChartNoAxesCombined, MessageCircle, FileInput, FileOutput, PackageCheck, ReceiptText, RotateCcw, Settings2, ShoppingCart, Files, Database, ArrowLeftRight, PenLine, Building2 } from 'lucide-react';
+import { BriefcaseBusiness, Home, FileText, BarChart3, Receipt, Edit3, FolderTree, Landmark, ChartNoAxesCombined, MessageCircle, FileInput, FileOutput, PackageCheck, ReceiptText, RotateCcw, Settings2, ShoppingCart, Files, Database, ArrowLeftRight, PenLine, Building2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { FiscalModule } from '@/types/fiscal';
 
@@ -16,16 +16,19 @@ export const bkNavigationItems: NavigationItem[] = [
   { id: 'remessa', title: 'Remessa', path: '/bk/remessa', icon: PackageCheck },
   { id: 'exportacao', title: 'Exportação', path: '/bk/exportacao', icon: FileOutput },
   { id: 'venda-interna', title: 'Venda Interna', path: '/bk/venda-interna', icon: ShoppingCart },
+  { id: 'servicos', title: 'Serviços', path: '/bk/servicos', icon: BriefcaseBusiness },
   { id: 'outras-saidas', title: 'Outras Saídas', path: '/bk/outras-saidas', icon: ReceiptText },
   { id: 'devolucao', title: 'Devolução', path: '/bk/devolucao', icon: RotateCcw },
   { id: 'configuracao', title: 'Configuração CFOP', path: '/bk/configuracao', icon: Settings2 },
 ];
 
+export const entryNotes = { id: 'entradas', title: 'Notas', path: '/bk/entradas/notas', icon: FileText };
+
 export function navigationItems(module: FiscalModule): NavigationItem[] {
   const invoiceModule = module === 'nfe' || module === 'nfce';
   return [
     { id: 'inicio', title: 'Início', path: '/', icon: Home },
-    { id: 'bk', title: 'BK Documentos', icon: Landmark, children: bkNavigationItems },
+    { id: 'bk', title: 'Notas fiscais', icon: Landmark, children: [...bkNavigationItems, { ...entryNotes, title: 'Entradas · Notas' }] },
     { id: 'documentos', title: 'Documentos', icon: Files, children: [
       { id: 'nota', title: 'Nota Única', path: '/nota-unica', icon: FileText },
       { id: 'lote', title: 'Alteração Lote', path: '/alteracao-lote', icon: Edit3 },

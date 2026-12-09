@@ -54,12 +54,16 @@ import { MODULES } from '@/types/fiscal';
 
 export default function BKDocuments() {
   const { activeModule } = useModule();
-  return <ModuleDocuments key={activeModule} module={MODULES.find(m => m.id === activeModule)!} />;
+  const services = useParams().category === 'servicos';
+  if (services && activeModule !== 'nfcom') return <section className="p-4"><h1 className="text-xl font-bold">Serviços</h1><p>Selecione NFCom para consultar as notas de comunicação de saída. A classificação de serviços dos demais modelos ainda está em desenvolvimento.</p></section>;
+  return <ModuleDocuments key={activeModule + String(services)} module={MODULES.find(m => m.id === activeModule)!} />;
 }
 
 function ModuleDocuments({ module }: { module: typeof MODULES[number] }) {
   const params = useParams();
-  const category = (params.category || 'remessa') as BKCategory;
+  const services = params.category === 'servicos';
+  const category = (services ? 'outras-saidas' : params.category || 'remessa') as BKCategory;
+  const heading = services ? 'Serviços' : CATEGORY_LABELS[category];
   const { documents: allDocuments, units, deadlineDays, warningDays, saveDocument, deleteDocuments } = useBK();
   const documents = useMemo(() => allDocuments.filter(d => (d.model || '55') === module.model), [allDocuments, module]);
   const [search, setSearch] = useState(''); const [unit, setUnit] = useState('all'); const [fiscal, setFiscal] = useState<FiscalStatus[]>([]); const [link, setLink] = useState('all'); const [averb, setAverb] = useState('all');
@@ -85,7 +89,7 @@ function ModuleDocuments({ module }: { module: typeof MODULES[number] }) {
   const activeQuery = query?.category === category ? query : undefined;
   const allMatching = useMemo(() => documents.filter((item) => {
     if (!activeQuery) return false;
-    if (item.category !== category) return false;
+    if (services ? item.operationType !== 'saida' : item.category !== category) return false;
     const haystack = `${item.number} ${item.issuerName} ${item.accessKey} ${item.cfops.join(' ')}`.toLowerCase();
     if (activeQuery.search && !haystack.includes(activeQuery.search.toLowerCase())) return false;
     const issueDay = item.issueDate.slice(0, 10);
@@ -96,7 +100,7 @@ function ModuleDocuments({ module }: { module: typeof MODULES[number] }) {
     if (activeQuery.averb !== 'all' && averbStatus !== activeQuery.averb) return false;
     if (activeQuery.columnValue) { const values: Record<string, string> = { number: item.number, issuer: item.issuerName, recipient: item.recipientName, key: item.accessKey, cfop: item.cfops.join(' ') }; if (activeQuery.column !== 'all' && !values[activeQuery.column]?.toLowerCase().includes(activeQuery.columnValue.toLowerCase())) return false; }
     return true;
-  }), [activeQuery, category, documents, exportReferenceMap]);
+  }), [activeQuery, category, documents, exportReferenceMap, services]);
 
   const selectedDocs = selected.length ? allMatching.filter((item) => selected.includes(item.id)) : allMatching;
   const weightFiltered = allMatching.reduce((sum, item) => sum + (item.netWeight || item.commercialQuantity), 0);
@@ -113,7 +117,7 @@ function ModuleDocuments({ module }: { module: typeof MODULES[number] }) {
       const exportFiscalStatus = exportNumbers !== '—' ? `OK — NF-e ${exportNumbers}` : statusLabel[item.fiscalStatus];
       return [item.number, item.issuerName, units.find((candidate) => candidate.id === item.unitId)?.nome || '—', item.recipientName || '—', item.recipientTaxId || '—', item.carrierName || '—', item.carrierTaxId || '—', item.accessKey || 'Manual', date(item.issueDate), date(averbationDate), item.category === 'remessa' ? deadlineState(item) : 'Não se aplica', item.cfops.join('; '), item.operationType === 'saida' ? 'Saída' : 'Entrada', statusLabel[item.fiscalStatus], averbation, referenceValues || '—', products || '—', item.netWeight || item.commercialQuantity, item.invoiceValue, exportFiscalStatus, item.additionalInfo || '—'];
     });
-    await saveExcelFile(`documentos-bk-${category}-${new Date().toISOString().slice(0, 10)}.xlsx`, CATEGORY_LABELS[category], headers, rows, [18], [16, 20]);
+    await saveExcelFile(`documentos-bk-${params.category}-${new Date().toISOString().slice(0, 10)}.xlsx`, heading, headers, rows, [18], [16, 20]);
     setMessage(`${items.length} documento(s) exportado(s) para Excel.`);
   }
   const cards = (() => {
@@ -137,14 +141,14 @@ function ModuleDocuments({ module }: { module: typeof MODULES[number] }) {
 
   return <div className="space-y-4">
     <details open className="portal-grid-panel"><summary>Filtros de documentos</summary><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[170px_170px_170px_1fr_auto]"><label className="bk-label">Data inicial<input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className="bk-input" /></label><label className="bk-label">Data final<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className="bk-input" /></label><div className="self-end text-xs text-slate-400">A quantidade limita somente a tela. O Excel sempre recebe todos os registros da consulta.</div><button onClick={() => { setQuery({ category, dateFrom, dateTo, search, unit, fiscal: [...fiscal], link, averb, column, columnValue });  setSelected([]); }} className="bk-button self-end"><Search className="h-4 w-4" />Consultar banco</button></div></details>
-    <div className="flex flex-wrap items-start justify-between gap-3"><div><ReportHeading title={<> {CATEGORY_LABELS[category]} </>}>
-            <p className="mt-1 text-sm text-slate-400">Departamento calculado sobre a base central de {module.name}. A nota não é copiada nem salva novamente.</p></ReportHeading></div><div className="flex gap-2">{module.id === 'nfe' && <button onClick={() => setManual(true)} className="bk-button-secondary"><Plus className="h-4 w-4" />Incluir manual</button>}<button onClick={() => void downloadExcel(selectedDocs.length ? selectedDocs : allMatching)} className="bk-button"><Download className="h-4 w-4" />Excel fiscal BK</button></div></div>
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><ReportHeading title={<> {heading} </>}>
+            <p className="mt-1 text-sm text-slate-400">{services ? 'Notas de comunicação de saída da base central de NFCom.' : `Departamento calculado sobre a base central de ${module.name}.`} A nota não é copiada nem salva novamente.</p></ReportHeading></div><div className="flex gap-2">{module.id === 'nfe' && <button onClick={() => setManual(true)} className="bk-button-secondary"><Plus className="h-4 w-4" />Incluir manual</button>}<button onClick={() => void downloadExcel(selectedDocs.length ? selectedDocs : allMatching)} className="bk-button"><Download className="h-4 w-4" />Excel fiscal</button></div></div>
     {category === 'remessa' && <section className="rounded-xl border border-slate-700 bg-slate-900/70"><button onClick={() => setIndicators(!indicators)} className="flex w-full items-center justify-between p-4 text-left font-semibold text-white">Indicadores de Averbação {indicators ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</button>{indicators && <div className="grid gap-3 border-t border-slate-700 p-4 sm:grid-cols-2 lg:grid-cols-4">{cards.map((card) => <div key={card.label} className="rounded-xl border border-slate-700 bg-slate-950/60 p-4"><div className={`mb-3 h-1.5 rounded ${card.color}`} /><p className="text-xs font-semibold text-slate-300">{card.label}</p><p className="mt-1 text-lg font-bold text-white">{money(card.value)}</p><p className="text-xs text-slate-400">{card.percentage.toFixed(1)}% · {card.items.length} nota(s) · {number(card.weight)} kg</p></div>)}</div>}</section>}
     <section className="rounded-xl border border-slate-700 bg-slate-900/70 p-4"><div className="grid gap-2 md:grid-cols-2 xl:grid-cols-7"><label className="relative xl:col-span-2"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" /><input className="bk-input pl-9" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Número, fornecedor, chave ou CFOP" /></label><select className="bk-input" value={link} onChange={(e) => setLink(e.target.value)}><option value="all">Todos os vínculos</option><option value="linked">Vinculadas</option><option value="available">Disponíveis</option></select><select className="bk-input" value={unit} onChange={(e) => setUnit(e.target.value)}><option value="all">Todas as unidades</option>{units.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}</select><FiscalStatusFilter value={fiscal} onChange={setFiscal} />{category === 'remessa' && <select className="bk-input" value={averb} onChange={(e) => setAverb(e.target.value)}><option value="all">Toda averbação</option><option value="averbada">Averbadas</option><option value="nao-averbada">Não averbadas</option><option value="cancelada">Canceladas</option></select>}<select className="bk-input" value={column} onChange={(e) => setColumn(e.target.value)}><option value="all">Filtro por coluna</option><option value="number">Número</option><option value="issuer">Fornecedor</option><option value="recipient">Destinatário</option><option value="key">Chave</option><option value="cfop">CFOP</option></select><input className="bk-input" disabled={column === 'all'} value={columnValue} onChange={(e) => setColumnValue(e.target.value)} placeholder="Valor da coluna" /></div>{category === 'remessa' && <p className="mt-3 text-xs text-slate-400">Peso filtrado: <strong className="text-sky-300">{number(weightFiltered)} kg</strong> · Total geral: <strong className="text-white">{number(weightTotal)} kg</strong></p>}</section>
     {message && <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm text-sky-100">{message}</div>}
     {selected.length > 0 && <div className="flex items-center justify-between rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-100"><span>{selected.length} selecionado(s)</span><button onClick={() => remove(selected)} className="flex items-center gap-1"><Trash2 className="h-4 w-4" />Excluir em lote</button></div>}
     <div className="portal-grid-panel">
-      <ReportGrid key={category} report={'bk-documentos-' + category} title={CATEGORY_LABELS[category]}
+      <ReportGrid key={category} report={'bk-documentos-' + params.category} title={heading}
         rows={allMatching} rowKey={item => item.id} emptyMessage="Nenhum documento encontrado nesta categoria."
         columns={[
           { id: 'actions', label: 'Ações', action: true, value: () => '', width: 135, render: item => <div className="flex gap-1">
