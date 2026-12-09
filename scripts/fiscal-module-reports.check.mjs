@@ -10,7 +10,7 @@ const bundle = await build({
     contents: "import { createRoot } from 'react-dom/client';\nimport { Link, MemoryRouter, Route, Routes } from 'react-router-dom';\nimport { ModuleProvider } from './src/context/ModuleContext';\nimport Navbar from './src/components/shared/Navbar';\nimport CClass from './src/pages/ResumoCClass';\nimport Imposto from './src/pages/ResumoImposto';\nimport CST from './src/pages/RelatorioCST';\nimport Nota from './src/pages/NotaUnica';\ncreateRoot(document.getElementById('root')).render(<MemoryRouter initialEntries={['/resumo-cclass']}><ModuleProvider><Navbar />\n  <Link to=\"/resumo-imposto\">Imposto teste</Link> <Link to=\"/relatorio-cst\">CST teste</Link> <Link to=\"/nota-unica\">Nota teste</Link>\n  <Routes><Route path=\"/resumo-cclass\" element={<CClass />} /><Route path=\"/resumo-imposto\" element={<Imposto />} />\n  <Route path=\"/relatorio-cst\" element={<CST />} /><Route path=\"/nota-unica\" element={<Nota />} /></Routes>\n</ModuleProvider></MemoryRouter>);",
     resolveDir: process.cwd(), loader: 'tsx',
   },
-  bundle: true, format: 'iife', jsx: 'automatic', write: false, loader: { '.css': 'empty' },
+  bundle: true, format: 'iife', jsx: 'automatic', write: false, loader: { '.wasm': 'dataurl', '.css': 'empty' },
   plugins: [{ name: 'fake-bk', setup(builder) {
     builder.onResolve({ filter: /^@\/context\/BKContext$/ }, () => ({ path: 'bk', namespace: 'test' }));
     builder.onLoad({ filter: /.*/, namespace: 'test' }, () => ({
@@ -46,6 +46,14 @@ try {
   };
   const readZip = async () => page.locator('input[type=file]').setInputFiles({ name: 'misto.ZIP', mimeType: 'application/zip', buffer });
   await choose('Todos');
+  const rar = Buffer.from('UmFyIRoHAQAzkrXlCgEFBgAFAQGAgAAfCayxJQIDC/EABJQBIMePer2AAwAJdGVzdGUueG1sCgMCY+VZyiWI3QHE8G4lRVMvdQNL0HQ7oOUsaoQGlsREdAoSIQGfAsod/xez0g6e79+PanyjLMMDOGacRnktKGO4qapg16knOg0iHCdN58A0kAaYW1kTAgruXEBDoteaetpzru1x1G6wA63MbB4qeb6pyFR35Jv/8xDbYB13VlEDBQQA','base64');
+  await page.locator('input[type=file]').setInputFiles([
+    { name:'teste.RAR', mimeType:'application/vnd.rar', buffer:rar },
+    ...['a.xml','b.XML'].map(name => ({ name, mimeType:'text/xml', buffer:Buffer.from(communication) })),
+    { name:'misto.zip', mimeType:'application/zip', buffer },
+  ]);
+  await page.getByText('7 de 9 XML(s) lidos neste relatório.').waitFor({timeout:5000});
+  await page.getByRole('cell',{name:'Teste RAR',exact:true}).waitFor({timeout:5000});
   await readZip();
   await page.getByText('4 de 6 XML(s) lidos neste relatório.').waitFor();
   await page.getByText('2 arquivo(s) fora do escopo ou com erro').click();
@@ -65,16 +73,19 @@ try {
   await page.getByRole('cell', {name:'01.02',exact:true}).first().waitFor();
   assert.equal(await page.getByRole('button',{name:'Filtrar CFOP',exact:true}).count(),0);
   await page.getByRole('link', {name:'Imposto teste'}).click();
+  await page.getByRole('heading', {name:/Imposto/}).first().waitFor({timeout:5000});
   await readZip();
   await page.getByRole('tab', {name:'NFS-e (1)',exact:true}).click();
   await page.getByRole('cell', {name:/3,50/}).first().waitFor();
   await page.getByRole('cell', {name:'0019',exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Filtrar CST ICMS',exact:true}).count(),0);
   await page.getByRole('link', {name:'CST teste'}).click();
+  await page.getByRole('heading', {name:/CST/}).first().waitFor({timeout:5000});
   await readZip();
   await page.getByText('2 de 6 XML(s) lidos neste relatório.').waitFor();
   assert.equal(await page.getByRole('tab').count(),2);
   await page.getByRole('link', {name:'Nota teste'}).click();
+  await page.getByRole('heading', {name:/Nota/}).first().waitFor({timeout:5000});
   await selector.click();
   assert.equal(await page.getByRole('option',{name:'Todos',exact:true}).count(),0);
   await page.getByRole('option',{name:'NFCom',exact:true}).click();

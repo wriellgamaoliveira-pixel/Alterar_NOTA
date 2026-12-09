@@ -39,9 +39,8 @@ export default function UploadDropzone({
 
   const handleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files ? Array.from(e.target.files) : [];
-    if (files.length > 0) {
-      onFilesSelected(files);
-    }
+    e.target.value = '';
+    if (files.length > 0) onFilesSelected(files);
   }, [onFilesSelected]);
 
   return (

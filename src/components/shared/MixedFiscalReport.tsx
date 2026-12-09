@@ -20,28 +20,26 @@ export default function MixedFiscalReport({ path, render }: {
 
   async function importFiles(files: File[]) {
     if (progress) return;
-    const zip = files.find(file => /\.zip$/i.test(file.name));
-    if (!zip) { setError('Selecione um arquivo ZIP.'); return; }
     setError('');
     setProgress({ current: 0, total: 0 });
     try {
-      const parsed = await processFiscalZip(zip, report.modules, (current, total) => setProgress({ current, total }));
+      const parsed = await processFiscalZip(files, report.modules, (current, total) => setProgress({ current, total }));
       setResult(parsed);
       setVersion(value => value + 1);
       const first = modules.find(module => parsed.byModule[module.id].length);
       if (first) setSelection(first.id);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Não foi possível ler o ZIP.');
+      setError(cause instanceof Error ? cause.message : 'Não foi possível ler os arquivos.');
     } finally { setProgress(undefined); }
   }
 
   return <section className="mx-auto max-w-[1450px] px-4 py-6 sm:px-6">
     <div className="space-y-3 print:hidden">
       <h1 className="text-xl font-semibold text-slate-100">{report.title} · Todos</h1>
-      <p className="text-sm text-slate-400">Carregue um ZIP com XMLs. Cada tipo tem sua própria aba e seus próprios totais.</p>
+      <p className="text-sm text-slate-400">Carregue ZIP, RAR ou vários XMLs. Cada tipo tem sua própria aba e seus próprios totais.</p>
       {progress ? <ProgressBar progress={progress.total ? progress.current / progress.total * 100 : 0}
         message="Identificando os tipos de documento…" status="processing" />
-        : <UploadDropzone accept=".zip" label={result ? 'Carregar outro ZIP' : 'Carregar ZIP com XMLs'}
+        : <UploadDropzone multiple accept=".zip,.rar,.xml" label={result ? 'Carregar outros arquivos' : 'Carregar ZIP, RAR ou XMLs'}
           sublabel={modules.map(module => module.name).join(' · ')} onFilesSelected={importFiles} />}
       {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
       {result && <p role="status" className="text-sm text-slate-300">{result.processedFiles} de {result.totalFiles} XML(s) lidos neste relatório.</p>}

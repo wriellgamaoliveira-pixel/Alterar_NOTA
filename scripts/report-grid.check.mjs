@@ -28,7 +28,7 @@ const bundle = await build({
     window.mountImport = () => root.render(<ModuleProvider key="bk"><BKImport /></ModuleProvider>);
     window.fixtureConfig = DEFAULT_CFOP_CONFIG;
   `, resolveDir: process.cwd(), loader: 'tsx' },
-  bundle: true, write: false, format: 'iife', jsx: 'automatic',
+  loader: { '.wasm': 'dataurl' }, bundle: true, write: false, format: 'iife', jsx: 'automatic',
   plugins: [{ name:'isolated-bk', setup(b) {
     b.onResolve({filter:/^@\/context\/BKContext$/},()=>({path:'bk',namespace:'fixture'}));
     b.onLoad({filter:/./,namespace:'fixture'},()=>({contents:"export const useBK=()=>({documents:[],units:[],config:window.fixtureConfig,importBatch:(notes,events)=>{window.testImport={notes,events};}});"}));
@@ -102,6 +102,12 @@ try {
   assert.equal(await rows.count(),10);
   await page.setViewportSize({width:390,height:780});
   const top=page.locator('.portal-grid-scroll-top');
+  // Wait for ResizeObserver to size the mobile scrollbar before scrolling it.
+  await page.waitForFunction(() => {
+    const upper = document.querySelector('.portal-grid-scroll-top');
+    const body = document.querySelector('.portal-grid-scroll');
+    return upper.clientWidth > 0 && upper.scrollWidth === body.scrollWidth && upper.scrollWidth > upper.clientWidth;
+  });
   await top.evaluate(el => { el.scrollLeft=35; });
   await page.waitForFunction(() => document.querySelector('.portal-grid-scroll').scrollLeft > 0);
   assert.equal(await grid.evaluate(el => el.scrollLeft),await top.evaluate(el => el.scrollLeft));

@@ -2,7 +2,7 @@ import MixedFiscalReport from '@/components/shared/MixedFiscalReport';
 import ReportHeading from '@/components/shared/ReportHeading';
 import { useState, useCallback, useMemo } from 'react';
 import { useModule } from '@/context/ModuleContext';
-import { processZipFile } from '@/parsers/zipProcessor';
+import { processFiscalZip } from '@/parsers/zipProcessor';
 import UploadDropzone from '@/components/shared/UploadDropzone';
 import ProgressBar from '@/components/shared/ProgressBar';
 import ReportGrid, { type GridColumn } from '@/components/shared/ReportGrid';
@@ -94,17 +94,13 @@ function ResumoCClassReport({ activeModule, batch }: { activeModule: FiscalModul
   }
 
   const handleFiles = useCallback(async (files: File[]) => {
-    const zipFile = files.find(file => /\.zip$/i.test(file.name));
-    if (!zipFile) {
-      setProgress({ current: 0, total: 0, message: 'Selecione um arquivo ZIP', status: 'idle' });
-      return;
-    }
     setProgress({ current: 0, total: 100, message: 'Iniciando processamento...', status: 'idle' });
 
     try {
-      const result = await processZipFile(zipFile, activeModule, (current, total, message) => {
+      const result = await processFiscalZip(files, [activeModule], (current, total, message) => {
         setProgress({ current, total, message, status: 'idle' });
       });
+      setCentralNotas([]);
       setUploadedNotas(result.notas);
       setProgress({ current: result.processedFiles, total: result.totalFiles, message: result.errors.length ? result.errors[0] : 'Leitura concluída.', status: result.processedFiles ? 'completed' : 'error' });
     } catch (err) {
@@ -219,9 +215,9 @@ function ResumoCClassReport({ activeModule, batch }: { activeModule: FiscalModul
         {activeModule === 'nfe' && <details open className="portal-grid-panel"><summary>Filtros da consulta</summary><div className="mb-5 grid gap-3 rounded-xl border border-sky-500/30 bg-[#1e293b] p-4 sm:grid-cols-[180px_180px_180px_auto]"><label className="text-xs text-[#94a3b8]">Data inicial<input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white" /></label><label className="text-xs text-[#94a3b8]">Data final<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white" /></label><label className="text-xs text-[#94a3b8]">Quantidade na tela<select value={limit} onChange={(event) => setLimit(Number(event.target.value))} className="mt-1 w-full rounded-lg border border-[#334155] bg-[#0f172a] px-3 py-2 text-white">{[10,20,50,100,200,500,1000,2000,5000].map((value) => <option key={value}>{value}</option>)}</select></label><button onClick={() => setCentralNotas(bkDocumentsToNotas(documents.filter((item) => { const issueDay = item.issueDate.slice(0, 10); return activeModule === 'nfe' && (!dateFrom || issueDay >= dateFrom) && (!dateTo || issueDay <= dateTo); }).slice(0, limit)))} className="self-end rounded-lg bg-[#38bdf8] px-4 py-2 font-semibold text-[#0f172a]">Buscar no banco de dados</button></div></details>}
         {!batch && <UploadDropzone
           onFilesSelected={handleFiles}
-          accept=".zip"
-          label="Arraste um arquivo ZIP com XMLs aqui"
-          sublabel="Aceita apenas arquivos ZIP contendo XMLs fiscais"
+          multiple accept=".zip,.rar,.xml"
+          label="Arraste ZIP, RAR ou arquivos XML aqui"
+          sublabel="Clique para selecionar um ou vários arquivos fiscais"
         />}
         {(progress.total > 0 || progress.message) && (
           <div className="mt-6">

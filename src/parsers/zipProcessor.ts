@@ -27,30 +27,40 @@ export async function processZipFile(
 }
 
 export async function processFiscalZip(
-  file: File,
+  file: File | File[],
   modules: readonly FiscalModule[],
   onProgress?: (current: number, total: number, message: string) => void
 ): Promise<FiscalZipResult> {
-  const zip = await JSZip.loadAsync(file);
-  const xmlFiles: JSZip.JSZipObject[] = [];
-
-  zip.forEach((relativePath, zipEntry) => {
-    if (!zipEntry.dir && /\.xml$/i.test(relativePath)) {
-      xmlFiles.push(zipEntry);
+  const xmlFiles: { name: string; text: () => Promise<string> }[] = [];
+  const errors: string[] = [];
+  for (const source of Array.isArray(file) ? file : [file]) {
+    const before = xmlFiles.length;
+    try {
+      if (/\.xml$/i.test(source.name)) xmlFiles.push(source);
+      else if (/\.zip$/i.test(source.name)) {
+        const zip = await JSZip.loadAsync(source);
+        zip.forEach((name, entry) => {
+          if (!entry.dir && /\.xml$/i.test(name)) xmlFiles.push({ name, text: () => entry.async('string') });
+        });
+      } else if (/\.rar$/i.test(source.name)) {
+        const { rarXmlFiles } = await import('./rarXml');
+        for (const xml of await rarXmlFiles(source)) xmlFiles.push(xml);
+      } else throw new Error('Selecione ZIP, RAR ou XML.');
+      if (before === xmlFiles.length) errors.push(source.name + ': nenhum XML encontrado.');
+    } catch (error) {
+      errors.push(source.name + ': ' + (error instanceof Error ? error.message : 'Falha de leitura.'));
     }
-  });
+  }
 
   const total = xmlFiles.length;
   const notas: NotaFiscal[] = [];
   const byModule: FiscalZipResult['byModule'] = { nfe: [], nfce: [], nfcom: [], nfse: [] };
-  const errors: string[] = [];
-
   for (let i = 0; i < xmlFiles.length; i++) {
     const zipEntry = xmlFiles[i];
     onProgress?.(i + 1, total, `Processando ${zipEntry.name}...`);
 
     try {
-      const content = await zipEntry.async('string');
+      const content = await zipEntry.text();
       const doc = new DOMParser().parseFromString(content, 'text/xml');
       const module = detectFiscalDocument(doc);
       if (!modules.includes(module)) throw new Error('Tipo de documento fora do escopo deste relatório.');
@@ -63,7 +73,7 @@ export async function processFiscalZip(
       errors.push(`${zipEntry.name}: ${(err as Error).message}`);
     }
 
-    await new Promise(resolve => setTimeout(resolve, 10));
+    if (i % 20 === 0) await new Promise(resolve => setTimeout(resolve, 0));
   }
 
   return {
